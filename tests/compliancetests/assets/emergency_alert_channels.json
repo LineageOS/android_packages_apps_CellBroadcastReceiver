@@ -180,6 +180,67 @@
       "toggle_avail": "false"
     }
   },
+  "finland": {
+    "4370": {
+      "title": "FI-Alert Severe Alert",
+      "default_value": "true",
+      "toggle_avail": "false"
+    },
+    "4383": {
+      "title": "FI-Alert Severe Alert",
+      "default_value": "true",
+      "toggle_avail": "false"
+    },
+    "4373": {
+      "title": "FI-Alert Severe Alert (Silent)",
+      "default_value": "true",
+      "toggle_avail": "true",
+      "end_channel": "4378"
+    },
+    "4386": {
+      "title": "FI-Alert Severe Alert (Silent)",
+      "default_value": "true",
+      "toggle_avail": "true",
+      "end_channel": "4391"
+    },
+    "4396": {
+      "title": "FI-Alert Public Authority Announcement",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4397": {
+      "title": "FI-Alert Public Authority Announcement",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4380": {
+      "title": "FI-Alert TEST Alert",
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+    "4393": {
+      "title": "FI-Alert TEST Alert",
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+
+    "4381": {
+      "title": "FI-Alert Exercise Alert",
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+    "4394": {
+      "title": "FI-Alert Exercise Alert",
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+
+    "4400": {
+      "title": "",
+      "default_value": "true",
+      "toggle_avail": "false"
+    }
+  },
   "peru_entel": {
     "4352": {
       "title": "",
@@ -1694,67 +1755,67 @@
       "alert_type":"notification"
     },
     "4370": {
-      "title": "Emergency Alert",
+      "title": "Maximum Earthquake Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
     "4383": {
-      "title": "Emergency Alert",
+      "title": "Maximum Earthquake Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
     "919": {
-      "title": "Emergency Alert",
+      "title": "Maximum Earthquake Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
     "4371": {
-      "title": "Extreme Alert",
+      "title": "Maximum Alert",
       "default_value": "true",
-      "toggle_avail": "true",
+      "toggle_avail": "false",
       "end_channel": "4372"
     },
     "4384": {
-      "title": "Extreme Alert",
+      "title": "Maximum Alert",
       "default_value": "true",
-      "toggle_avail": "true",
+      "toggle_avail": "false",
       "end_channel": "4385"
     },
     "4373": {
-      "title": "Severe Alert",
+      "title": "Civil Protection Notice",
       "default_value": "true",
-      "toggle_avail": "true",
+      "toggle_avail": "false",
       "end_channel": "4378"
     },
     "4386": {
-      "title": "Severe Alert",
+      "title": "Civil Protection Notice",
       "default_value": "true",
-      "toggle_avail": "true",
+      "toggle_avail": "false",
       "end_channel": "4391"
     },
     "4379": {
-      "title": "Amber Alert Messages in Spanish",
+      "title": "Amber Alert",
       "default_value": "true",
       "toggle_avail": "true"
     },
     "4380": {
-      "title": "Test Alert Messages in Spanish",
+      "title": "Monthly Test Alert",
       "default_value": "false",
-      "toggle_avail": "false"
+      "toggle_avail": "true"
     },
     "519": {
-      "title": "Test Alert Messages in Spanish",
+      "title": "Monthly Test Alert",
       "default_value": "false",
-      "toggle_avail": "false"
+      "toggle_avail": "true"
     },
     "4381": {
-      "title": "Exercise Alert Messages in Spanish",
-      "default_value": "true",
+      "title": "Exercise Alert",
+      "default_value": "false",
       "toggle_avail": "true"
     },
     "6400": {
-      "title": "Information Messages in Spanish",
-      "default_value": "true",
+      "title": "Other Alert",
+      "default_value": "false",
       "toggle_avail": "true"
     },
     "4396": {
@@ -2017,6 +2078,11 @@
       "default_value": "true",
       "toggle_avail": "false",
       "end_channel": "4399"
+    },
+    "4400": {
+      "title": "",
+      "default_value": "true",
+      "toggle_avail": "false"
     }
   },
   "columbia": {
@@ -4256,8 +4322,7 @@
     "4383": {
       "title": "Emergency alert",
       "default_value": "true",
-      "toggle_avail": "false",
-      "filter_language": "language_setting"
+      "toggle_avail": "false"
     },
     "4372": {
       "title": "Extreme alert",
@@ -4267,8 +4332,7 @@
     "4385": {
       "title": "Extreme alert",
       "default_value": "true",
-      "toggle_avail": "true",
-      "filter_language": "language_setting"
+      "toggle_avail": "true"
     },
     "4378": {
       "title": "Severe alert",
@@ -4278,8 +4342,7 @@
     "4391": {
       "title": "Severe alert",
       "default_value": "true",
-      "toggle_avail": "true",
-      "filter_language": "language_setting"
+      "toggle_avail": "true"
     },
     "4379": {
       "title": "Missing person",
@@ -4289,8 +4352,7 @@
     "4392": {
       "title": "Missing person",
       "default_value": "true",
-      "toggle_avail": "true",
-      "filter_language": "language_setting"
+      "toggle_avail": "true"
     },
     "4375": {
       "title": "Silent alert",
@@ -4300,8 +4362,7 @@
     "4388": {
       "title": "Silent alert",
       "default_value": "true",
-      "toggle_avail": "true",
-      "filter_language": "language_setting"
+      "toggle_avail": "true"
     },
     "4396": {
       "title": "Public safety warning",
@@ -4311,8 +4372,7 @@
     "4397": {
       "title": "Public safety warning",
       "default_value": "true",
-      "toggle_avail": "true",
-      "filter_language": "language_setting"
+      "toggle_avail": "true"
     },
     "4398": {
       "title": "Test message",
@@ -4322,8 +4382,7 @@
     "4399": {
       "title": "Test message",
       "default_value": "false",
-      "toggle_avail": "true",
-      "filter_language": "language_setting"
+      "toggle_avail": "true"
     },
     "4381": {
       "title": "Exercise alert",
@@ -4333,8 +4392,7 @@
     "4394": {
       "title": "Exercise alert",
       "default_value": "false",
-      "toggle_avail": "true",
-      "filter_language": "language_setting"
+      "toggle_avail": "true"
     }
   },
   "croatia_hrvatski": {
@@ -4431,18 +4489,6 @@
     "4395": {
       "title": "EU Reserved",
       "default_value": "false",
-      "toggle_avail": "false"
-    }
-  },
-  "czech_tmobile": {
-    "4370": {
-      "title": "Presidential alert",
-      "default_value": "true",
-      "toggle_avail": "false"
-    },
-    "4383": {
-      "title": "Presidential alert",
-      "default_value": "true",
       "toggle_avail": "false"
     }
   },
@@ -4714,67 +4760,67 @@
   },
   "mexico": {
     "4370": {
-      "title": "Emergency Alert",
+      "title": "Maximum Earthquake Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
     "4383": {
-      "title": "Emergency Alert",
+      "title": "Maximum Earthquake Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
     "919": {
-      "title": "Emergency Alert",
+      "title": "Maximum Earthquake Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
     "4371": {
-      "title": "Extreme Alert",
+      "title": "Maximum Alert",
       "default_value": "true",
-      "toggle_avail": "true",
+      "toggle_avail": "false",
       "end_channel": "4372"
     },
     "4384": {
-      "title": "Extreme Alert",
+      "title": "Maximum Alert",
       "default_value": "true",
-      "toggle_avail": "true",
+      "toggle_avail": "false",
       "end_channel": "4385"
     },
     "4373": {
-      "title": "Severe Alert",
+      "title": "Civil Protection Notice",
       "default_value": "true",
-      "toggle_avail": "true",
+      "toggle_avail": "false",
       "end_channel": "4378"
     },
     "4386": {
-      "title": "Severe Alert",
+      "title": "Civil Protection Notice",
       "default_value": "true",
-      "toggle_avail": "true",
+      "toggle_avail": "false",
       "end_channel": "4391"
     },
     "4379": {
-      "title": "Amber Alert Messages in Spanish",
+      "title": "Amber Alert",
       "default_value": "true",
       "toggle_avail": "true"
     },
     "4380": {
-      "title": "Test Alert Messages in Spanish",
+      "title": "Monthly Test Alert",
       "default_value": "false",
-      "toggle_avail": "false"
+      "toggle_avail": "true"
     },
     "519": {
-      "title": "Test Alert Messages in Spanish",
+      "title": "Monthly Test Alert",
       "default_value": "false",
-      "toggle_avail": "false"
+      "toggle_avail": "true"
     },
     "4381": {
-      "title": "Exercise Alert Messages in Spanish",
-      "default_value": "true",
+      "title": "Exercise Alert",
+      "default_value": "false",
       "toggle_avail": "true"
     },
     "6400": {
-      "title": "Information Messages in Spanish",
-      "default_value": "true",
+      "title": "Other Alert",
+      "default_value": "false",
       "toggle_avail": "true"
     },
     "4396": {
@@ -5264,64 +5310,298 @@
   },
   "morocco": {
     "4370": {
-      "title": "MAROC ALERT - Very severe alert (red level)",
+      "title": "MA-INDAR - Extreme Danger Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
     "4383": {
-      "title": "MAROC ALERT - Very severe alert (red level)",
+      "title": "MA-INDAR - Extreme Danger Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
     "4371": {
-      "title": "MAROC ALERT - severe alert (orange level)",
+      "title": "MA-INDAR - Moderate Danger Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
     "4384": {
-      "title": "MAROC ALERT - severe alert (orange level)",
+      "title": "MA-INDAR - Moderate Danger Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
     "4375": {
-      "title": "MAROC ALERT - Very important alert (yellow level)",
+      "title": "MA-INDAR - Probable Danger Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
     "4388": {
-      "title": "MAROC ALERT - Very important alert (yellow level)",
+      "title": "MA-INDAR - Probable Danger Alert",
+      "default_value": "true",
+      "toggle_avail": "false"
+    }
+  },
+  "Sweden": {
+    "4370": {
+      "title": "Air Raid Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
-    "4396": {
-      "title": "MAROC ALERT - Important alert (green level)",
+    "4383": {
+      "title": "Air Raid Alert",
       "default_value": "true",
       "toggle_avail": "false"
     },
-    "4397": {
-      "title": "MAROC ALERT - Important alert (green level)",
-      "default_value": "true",
-      "toggle_avail": "false"
-    },
-    "4379": {
-      "title": "MAROC ALERT - Alert",
+    "4371": {
+      "title": "Important Alert",
       "default_value": "true",
       "toggle_avail": "true"
     },
-    "4392": {
-      "title": "MAROC ALERT - Alert",
+    "4384": {
+      "title": "Important Alert",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4373": {
+      "title": "Silent Important Alert",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4386": {
+      "title": "Silent Important Alert",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4375": {
+      "title": "All clear",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4388": {
+      "title": "All clear",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4376": {
+      "title": "Important message",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4389": {
+      "title": "Important message",
       "default_value": "true",
       "toggle_avail": "true"
     },
     "4380": {
-      "title": "MAROC ALERT - Test alert",
+      "title": "Test",
       "default_value": "false",
       "toggle_avail": "true"
     },
     "4393": {
-      "title": "MAROC ALERT - Test alert",
+      "title": "Test",
       "default_value": "false",
       "toggle_avail": "true"
+    },
+    "4381": {
+      "title": "Exercise",
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+    "4394": {
+      "title": "Exercise",
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+    "4400": {
+      "title": "",
+      "default_value": "true",
+      "toggle_avail": "false"
+    }
+  },
+  "malaysia": {
+    "4370": {
+      "title": "National Alert",
+      "default_value": "true",
+      "toggle_avail": "false"
+    },
+    "4383": {
+      "title": "National Alert",
+      "default_value": "true",
+      "toggle_avail": "false",
+      "filter_language": "language_setting"
+    },
+    "4371": {
+      "title": "Extreme Alert",
+      "default_value": "true",
+      "toggle_avail": "false"
+    },
+    "4384": {
+      "title": "Extreme Alert",
+      "default_value": "true",
+      "toggle_avail": "false",
+      "filter_language": "language_setting"
+    },
+    "4373": {
+      "title": "Severe Alert",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4386": {
+      "title": "Severe Alert",
+      "default_value": "true",
+      "toggle_avail": "true",
+      "filter_language": "language_setting"
+    },
+    "4396": {
+      "title": "Active Shooter Alert",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4397": {
+      "title": "Active Shooter Alert",
+      "default_value": "true",
+      "toggle_avail": "true",
+      "filter_language": "language_setting"
+    },
+    "4379": {
+      "title": "Amber Alert",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4392": {
+      "title": "Amber Alert",
+      "default_value": "true",
+      "toggle_avail": "true",
+      "filter_language": "language_setting"
+    },
+    "4380": {
+      "title": "Test Alert",
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+    "4393": {
+      "title": "Test Alert",
+      "default_value": "false",
+      "toggle_avail": "true",
+      "filter_language": "language_setting"
+    },
+    "4381": {
+      "title": "Exercise Alert",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4394": {
+      "title": "Exercise Alert",
+      "default_value": "true",
+      "toggle_avail": "true",
+      "filter_language": "language_setting"
+    },
+    "4382": {
+      "title": "Informational - All Clear Alert",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4395": {
+      "title": "Informational - All Clear Alert",
+      "default_value": "true",
+      "toggle_avail": "true",
+      "filter_language": "language_setting"
+    },
+    "4400": {
+      "title": "",
+      "default_value": "true",
+      "toggle_avail": "false"
+    }
+  },
+  "czech": {
+    "4370": {
+      "title": "Presidential Alert",
+      "default_value": "true",
+      "toggle_avail": "false"
+    },
+    "4383": {
+      "title": "Presidential Alert",
+      "default_value": "true",
+      "toggle_avail": "false",
+      "filter_language": "language_setting"
+    },
+    "4372": {
+      "title": "Extreme Alert",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4385": {
+      "title": "Extreme Alert",
+      "default_value": "true",
+      "toggle_avail": "true",
+      "filter_language": "language_setting"
+    },
+    "4378": {
+      "title": "Severe Alert",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4391": {
+      "title": "Severe Alert",
+      "default_value": "true",
+      "toggle_avail": "true",
+      "filter_language": "language_setting"
+    },
+    "4396": {
+      "title": "Danger",
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "4397": {
+      "title": "Danger",
+      "default_value": "true",
+      "toggle_avail": "true",
+      "filter_language": "language_setting"
+    },
+    "4398": {
+      "title": "Test Message",
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+    "4399": {
+      "title": "Test Message",
+      "default_value": "false",
+      "toggle_avail": "true",
+      "filter_language": "language_setting"
+    },
+    "4380": {
+      "title": "Monthly Test Alert",
+      "default_value": "false",
+      "toggle_avail": "false",
+      "alert_type": "notification"
+    },
+    "4393": {
+      "title": "Monthly Test Alert",
+      "default_value": "false",
+      "toggle_avail": "false",
+      "filter_language": "language_setting",
+      "alert_type": "notification"
+    },
+    "4381": {
+      "title": "Exercise Alert",
+      "default_value": "false",
+      "toggle_avail": "false"
+    },
+    "4394": {
+      "title": "Exercise Alert",
+      "default_value": "false",
+      "toggle_avail": "false",
+      "filter_language": "language_setting"
+    },
+    "4382": {
+      "title": "EU-Reserved",
+      "default_value": "false",
+      "toggle_avail": "false"
+    },
+    "4395": {
+      "title": "EU-Reserved",
+      "default_value": "false",
+      "toggle_avail": "false",
+      "filter_language": "language_setting"
     }
   }
 }

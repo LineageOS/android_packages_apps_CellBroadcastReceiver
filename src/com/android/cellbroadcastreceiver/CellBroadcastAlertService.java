@@ -63,6 +63,7 @@ import android.provider.Telephony;
 import android.service.notification.StatusBarNotification;
 import android.telephony.PhoneStateListener;
 import android.telephony.SmsCbEtwsInfo;
+import android.telephony.CbGeoUtils;
 import android.telephony.SmsCbMessage;
 import android.telephony.TelephonyManager;
 import android.text.TextUtils;
@@ -102,11 +103,12 @@ public class CellBroadcastAlertService extends Service {
     public static final String DISMISS_DIALOG = "com.android.cellbroadcastreceiver.DIMISS_DIALOG";
 
     /**
-     * Use different request code to create distinct pendingIntent for notification deleteIntent
-     * and contentIntent.
+     * Use different request code to create distinct pendingIntent for notification deleteIntent,
+     * contentIntent, and mapIntent.
      */
     private static final int REQUEST_CODE_CONTENT_INTENT = 1;
     private static final int REQUEST_CODE_DELETE_INTENT = 2;
+    private static final int REQUEST_CODE_MAP_INTENT = 3;
 
     /** Use the same notification ID for non-emergency alerts. */
     public static final int NOTIFICATION_ID = 1;
@@ -776,8 +778,9 @@ public class CellBroadcastAlertService extends Service {
         Resources res = CellBroadcastSettings.getResources(mContext, message.getSubscriptionId());
         boolean isWatch = getPackageManager().hasSystemFeature(PackageManager.FEATURE_WATCH);
         boolean isOverallEnabledOverrideDnD =
-                isWatch || (res.getBoolean(R.bool.show_override_dnd_settings)
-                && prefs.getBoolean(CellBroadcastSettings.KEY_OVERRIDE_DND, false))
+                (res.getBoolean(R.bool.show_override_dnd_settings)
+                && prefs.getBoolean(CellBroadcastSettings.KEY_OVERRIDE_DND,
+                        res.getBoolean(R.bool.override_dnd_default)))
                 || resByOperator.getBoolean(R.bool.override_dnd);
         if (isOverallEnabledOverrideDnD || (range != null && range.mOverrideDnd)) {
             audioIntent.putExtra(CellBroadcastAlertAudio.ALERT_AUDIO_OVERRIDE_DND_EXTRA, true);
@@ -880,7 +883,7 @@ public class CellBroadcastAlertService extends Service {
         // Create intent to show the new messages when user selects the notification.
         Intent intent;
         if (isWatch) {
-            // For FEATURE_WATCH we want to mark as read
+            // For FEATURE_WATCH we want to mark as read and use a unique notification id
             intent = createMarkAsReadIntent(context, message.getReceivedTime(), notificationId);
         } else {
             // For anything else we handle it normally
@@ -924,7 +927,6 @@ public class CellBroadcastAlertService extends Service {
         } else {
             channelId = NOTIFICATION_CHANNEL_HIGH_PRIORITY_EMERGENCY_ALERTS;
         }
-
         boolean nonSwipeableNotification = message.isEmergencyMessage()
                 && CellBroadcastSettings.getResources(context, message.getSubscriptionId())
                 .getBoolean(R.bool.non_swipeable_notification) || sRemindAfterCallFinish;
@@ -943,6 +945,14 @@ public class CellBroadcastAlertService extends Service {
                         .setOnlyAlertOnce(!shouldAlert);
 
         if (isWatch) {
+            if (CellBroadcastAlertDialog.isMapFeatureEnabled(context, message)) {
+                Log.d(TAG, "Geometry data found in message; adding map action.");
+                addMapActionIfGeoInformationPresent(builder, context, message);
+            } else {
+                Log.d(TAG, "Map action not added: isMapFeatureEnabled returned false.");
+            }
+
+            // Add a dismiss button to the notification
             builder.setDeleteIntent(pi);
             builder.addAction(new Action(android.R.drawable.ic_delete,
                     context.getString(android.R.string.ok), pi));
@@ -975,9 +985,12 @@ public class CellBroadcastAlertService extends Service {
         if (unreadCount > 1 || res.getBoolean(R.bool.disable_capture_alert_dialog)) {
             // use generic count of unread broadcasts if more than one unread
             if (res.getBoolean(R.bool.show_alert_title)) {
-                builder.setContentTitle(context.getString(R.string.notification_multiple_title));
+                builder.setContentTitle(CellBroadcastSettings
+                        .getResourcesForDefaultSubId(context)
+                        .getString(R.string.notification_multiple_title));
             }
-            builder.setContentText(context.getString(R.string.notification_multiple, unreadCount));
+            builder.setContentText(CellBroadcastSettings.getResourcesForDefaultSubId(context)
+                    .getString(R.string.notification_multiple, unreadCount));
         } else {
             if (res.getBoolean(R.bool.show_alert_title)) {
                 builder.setContentTitle(channelName);
@@ -1027,7 +1040,6 @@ public class CellBroadcastAlertService extends Service {
                 context.startService(audioIntent);
             }
         }
-
     }
 
     /**
@@ -1039,40 +1051,41 @@ public class CellBroadcastAlertService extends Service {
                 (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         final NotificationChannel highPriorityEmergency = new NotificationChannel(
                 NOTIFICATION_CHANNEL_HIGH_PRIORITY_EMERGENCY_ALERTS,
-                context.getString(R.string.notification_channel_emergency_alerts_high_priority),
+                CellBroadcastSettings.getResourcesForDefaultSubId(context)
+                        .getString(R.string.notification_channel_emergency_alerts_high_priority),
                 NotificationManager.IMPORTANCE_HIGH);
 
         final NotificationChannel emergency = new NotificationChannel(
                 NOTIFICATION_CHANNEL_EMERGENCY_ALERTS,
-                context.getString(R.string.notification_channel_emergency_alerts),
+                CellBroadcastSettings.getResourcesForDefaultSubId(context)
+                        .getString(R.string.notification_channel_emergency_alerts),
                 NotificationManager.IMPORTANCE_LOW);
 
         final NotificationChannel nonEmergency = new NotificationChannel(
                 NOTIFICATION_CHANNEL_NON_EMERGENCY_ALERTS,
-                context.getString(R.string.notification_channel_broadcast_messages),
+                CellBroadcastSettings.getResourcesForDefaultSubId(context)
+                        .getString(R.string.notification_channel_broadcast_messages),
                 NotificationManager.IMPORTANCE_DEFAULT);
         nonEmergency.enableVibration(true);
 
         final NotificationChannel emergencyAlertInVoiceCall = new NotificationChannel(
             NOTIFICATION_CHANNEL_EMERGENCY_ALERTS_IN_VOICECALL,
-            context.getString(R.string.notification_channel_broadcast_messages_in_voicecall),
+            CellBroadcastSettings.getResourcesForDefaultSubId(context)
+                    .getString(R.string.notification_channel_broadcast_messages_in_voicecall),
             NotificationManager.IMPORTANCE_HIGH);
         emergencyAlertInVoiceCall.enableVibration(true);
 
         if (context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WATCH)) {
             highPriorityEmergency.setImportance(NotificationManager.IMPORTANCE_MAX);
             highPriorityEmergency.enableVibration(true);
-            highPriorityEmergency.setVibrationPattern(new long[]{0});
             highPriorityEmergency.setBypassDnd(true);
 
             emergency.setImportance(NotificationManager.IMPORTANCE_HIGH);
             emergency.enableVibration(true);
-            emergency.setVibrationPattern(new long[]{0});
             emergency.setBypassDnd(true);
 
             nonEmergency.setImportance(NotificationManager.IMPORTANCE_HIGH);
             nonEmergency.enableVibration(true);
-            nonEmergency.setVibrationPattern(new long[]{0});
 
             emergencyAlertInVoiceCall.setImportance(NotificationManager.IMPORTANCE_HIGH);
         }
@@ -1084,7 +1097,8 @@ public class CellBroadcastAlertService extends Service {
 
         final NotificationChannel settingsUpdate = new NotificationChannel(
                 NOTIFICATION_CHANNEL_SETTINGS_UPDATES,
-                context.getString(R.string.notification_channel_settings_updates),
+                CellBroadcastSettings.getResourcesForDefaultSubId(context)
+                        .getString(R.string.notification_channel_settings_updates),
                 NotificationManager.IMPORTANCE_DEFAULT);
         notificationManager.createNotificationChannel(settingsUpdate);
     }
@@ -1241,5 +1255,45 @@ public class CellBroadcastAlertService extends Service {
             return (message.getServiceCategory() << 16) | message.getSerialNumber();
         }
         return NOTIFICATION_ID;
+    }
+
+    /**
+     * Add map action to the notification builder.
+     * The caller must ensure the message contains geo information before calling this.
+     *
+     * @param builder the notification builder
+     * @param context the context
+     * @param message the original broadcast message object
+     */
+    private static void addMapActionIfGeoInformationPresent(Notification.Builder builder,
+            Context context, SmsCbMessage message) {
+
+        Intent mapIntent = CellBroadcastMapLauncher.getMapIntent(context, message);
+
+        if (mapIntent != null) {
+            Log.d(TAG, "addMapActionIfGeoInformationPresent: Map intent created.");
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+            ActivityOptions options = ActivityOptions.makeBasic();
+            if (SdkLevel.isAtLeastU()) {
+                options.setPendingIntentCreatorBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+            }
+            PendingIntent pi = PendingIntent.getActivity(
+                context,
+                REQUEST_CODE_MAP_INTENT,
+                mapIntent,
+                flags,
+                options.toBundle());
+
+            builder.addAction(new Action.Builder(
+                    android.R.drawable.ic_dialog_map,
+                    CellBroadcastSettings.getResourcesForDefaultSubId(context)
+                            .getString(R.string.button_map),
+                    pi).build());
+
+            Log.d(TAG, "Map action successfully added to notification builder.");
+        } else {
+            Log.d(TAG, "No secure map handler found; skipping.");
+        }
     }
 }

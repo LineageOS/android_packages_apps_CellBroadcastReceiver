@@ -52,7 +52,6 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.AbsListView.MultiChoiceModeListener;
 import android.widget.ListView;
-import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
 
@@ -60,7 +59,6 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.modules.utils.build.SdkLevel;
 import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity;
 import com.android.settingslib.widget.SettingsThemeHelper;
-import com.android.cellbroadcastreceiver.R;
 
 import java.util.ArrayList;
 
@@ -106,7 +104,8 @@ public class CellBroadcastListActivity extends CollapsingToolbarBaseActivity {
             }
         }
 
-        setTitle(getString(R.string.cb_list_activity_title));
+        setTitle(CellBroadcastSettings.getResourcesForDefaultSubId(this)
+                .getString(R.string.cb_list_activity_title));
 
         FragmentManager fm = getFragmentManager();
 
@@ -474,7 +473,9 @@ public class CellBroadcastListActivity extends CollapsingToolbarBaseActivity {
             boolean hasAlerts = hasAlertsInHistory();
             boolean showEmptyView = !hasAlerts;
 
-            TextView emptyView = getActivity().findViewById(R.id.empty);
+            View emptyView = mIsWatch
+                    ? getActivity().findViewById(android.R.id.empty)
+                    : getActivity().findViewById(R.id.empty);
             View emptyZeroStateView = getActivity().findViewById(R.id.empty_zerostate);
 
             if (emptyView == null) {
@@ -503,7 +504,9 @@ public class CellBroadcastListActivity extends CollapsingToolbarBaseActivity {
 
             getListView().setLongClickable(hasAlerts);
             if (showEmptyView) {
-                getListView().setContentDescription(getString(R.string.no_cell_broadcasts));
+                getListView().setContentDescription(
+                        CellBroadcastSettings.getResourcesForDefaultSubId(getContext())
+                                .getString(R.string.no_cell_broadcasts));
             }
         }
 

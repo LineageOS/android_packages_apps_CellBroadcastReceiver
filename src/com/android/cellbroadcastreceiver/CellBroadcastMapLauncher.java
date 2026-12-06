@@ -40,7 +40,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * A helper class to build a geo URI from a cell broadcast message and launch the map activity.
+ * A helper class to build a geo URI from a cell broadcast message and launch
+ * the map activity.
  */
 public class CellBroadcastMapLauncher {
 
@@ -56,8 +57,8 @@ public class CellBroadcastMapLauncher {
     public static Boolean sIsMapActivityAvailableForTest = null;
 
     /**
-     * Checks if there is a secure activity within the system that can handle the Cell Broadcast map
-     * intent.
+     * Checks if there is a secure activity within the system that can handle the
+     * Cell Broadcast map intent.
      */
     public static boolean isMapActivityAvailable(Context context) {
         if (sIsMapActivityAvailableForTest != null) {
@@ -67,14 +68,16 @@ public class CellBroadcastMapLauncher {
     }
 
     /**
-     * Finds a target system activity to handle the map intent and verifies security requirements.
+     * Finds a target system activity to handle the map intent and verifies security
+     * requirements.
      * Checks for explicit permissions on Baklava+ devices and falls back to
-     * uniqueness validation if the permission is not requested by the preloaded package.
+     * uniqueness validation if the permission is not requested by the preloaded
+     * package.
      */
     private static ResolveInfo getMapTargetActivity(Context context) {
         Intent mapIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(GEO_URI_SCHEME));
         PackageManager pm = context.getPackageManager();
-        if (pm == null){
+        if (pm == null) {
             Log.e(TAG, "getMapTargetActivity: PackageManager is null");
             return null;
         }
@@ -95,8 +98,8 @@ public class CellBroadcastMapLauncher {
                 }
                 String pkgName = info.activityInfo.packageName;
                 try {
-                    if (pm.checkPermission(PERMISSION_ACCESS_CELL_BROADCAST, pkgName)
-                            == PackageManager.PERMISSION_GRANTED) {
+                    if (pm.checkPermission(PERMISSION_ACCESS_CELL_BROADCAST,
+                            pkgName) == PackageManager.PERMISSION_GRANTED) {
                         Log.d(TAG, "Found secure system handler on C+: " + info.activityInfo.name);
                         return info;
                     }
@@ -106,7 +109,7 @@ public class CellBroadcastMapLauncher {
                     continue;
                 }
 
-                if (!isPermissionRequestedByPreload(context, pkgName,
+                if (!CellBroadcastReceiver.isPermissionRequestedByPreload(context, pkgName,
                         PERMISSION_ACCESS_CELL_BROADCAST)) {
                     foundAppNotRequestingPermission = true;
                 }
@@ -124,35 +127,8 @@ public class CellBroadcastMapLauncher {
     }
 
     /**
-     * Verifies whether the given permission was requested by the preloaded
-     * version of the package, using the {@code MATCH_FACTORY_ONLY} flag.
-     */
-    private static boolean isPermissionRequestedByPreload(Context context, String packageName,
-            String permissionName) {
-        try {
-            PackageManager pm = context.getPackageManager();
-            PackageInfo systemPackageInfo = pm.getPackageInfo(packageName,
-                    PackageManager.GET_PERMISSIONS | PackageManager.MATCH_FACTORY_ONLY);
-
-            if (systemPackageInfo != null && systemPackageInfo.requestedPermissions != null) {
-                for (String requested : systemPackageInfo.requestedPermissions) {
-                    if (permissionName.equals(requested)) {
-                        Log.d(TAG, "permission is requested by preload");
-                        return true;
-                    }
-                }
-            }
-        } catch (PackageManager.NameNotFoundException e) {
-            Log.w(TAG, "Package not found for preload check: " + packageName);
-        } catch (Exception e) {
-            Log.e(TAG, "Unexpected error getting package info for " + packageName, e);
-        }
-        Log.d(TAG, "permission is not requested by preload");
-        return false;
-    }
-
-    /**
-     * Verifies and returns the system activity only if a single unique instance exists in the list.
+     * Verifies and returns the system activity only if a single unique instance
+     * exists in the list.
      */
     private static ResolveInfo getUniqueTargetActivity(List<ResolveInfo> resolveInfoList,
             String tag) {
@@ -171,7 +147,8 @@ public class CellBroadcastMapLauncher {
     }
 
     /**
-     * Builds the URI string from all geometries in the message and launches the map activity.
+     * Builds the URI string from all geometries in the message and launches the map
+     * activity.
      *
      * @param context The context from which to launch the activity.
      * @param message The SmsCbMessage containing the geographic information.
@@ -182,35 +159,15 @@ public class CellBroadcastMapLauncher {
             logMapMetric(null, CellBroadcastMetrics.ERRTYPE_MAP_NO_MESSAGE);
             return;
         }
-
-        String geoUriString = buildGeoUriString(message);
-        if (geoUriString == null) {
-            Log.e(TAG, "Could not build geo URI from message.");
-            if (message.getGeometries() == null || message.getGeometries().isEmpty()) {
-                logMapMetric(message, CellBroadcastMetrics.ERRTYPE_MAP_NO_GEOMETRY_DATA);
-            } else {
-                logMapMetric(message, CellBroadcastMetrics.ERRTYPE_MAP_URI_ENCODING_FAILED);
-            }
-            return;
-        }
-        Log.d(TAG, "launchMap: geoUri=" + geoUriString);
-
-        ResolveInfo targetActivityInfo = getMapTargetActivity(context);
-        if (targetActivityInfo != null && targetActivityInfo.activityInfo != null) {
-            Intent explicitIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(geoUriString));
-            explicitIntent.setClassName(targetActivityInfo.activityInfo.packageName,
-                    targetActivityInfo.activityInfo.name);
-            explicitIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent intent = getMapIntent(context, message);
+        if (intent != null) {
             try {
-                context.startActivity(explicitIntent);
+                context.startActivity(intent);
                 logMapMetric(message, CellBroadcastMetrics.ERRTYPE_MAP_NONE);
             } catch (ActivityNotFoundException e) {
                 Log.e(TAG, "Target system activity not found: " + e);
                 logMapMetric(message, CellBroadcastMetrics.ERRTYPE_MAP_CORE_ACTIVITY_START_FAILED);
             }
-        } else {
-            Log.e(TAG, "No secure and unique system activity found.");
-            logMapMetric(message, CellBroadcastMetrics.ERRTYPE_MAP_CORE_ACTIVITY_NOT_FOUND);
         }
     }
 
@@ -285,11 +242,10 @@ public class CellBroadcastMapLauncher {
                 false, // isTranslationButtonShown
                 false, // isTranslationTriggered
                 CellBroadcastMetrics.ERRTYPE_TRANSLATION_NOT_APPLICABLE,
-                true,  // isMapButtonShown
-                true,  // isMapTriggered
+                true, // isMapButtonShown
+                true, // isMapTriggered
                 geoDataType,
-                errorType
-        );
+                errorType);
     }
 
     /**
@@ -318,5 +274,42 @@ public class CellBroadcastMapLauncher {
             return CellBroadcastMetrics.GEO_DATA_TYPE_POLYGON;
         }
         return CellBroadcastMetrics.GEO_DATA_TYPE_UNKNOWN;
+    }
+
+    /**
+     * Resolves the geographic information from the given SmsCbMessage and creates a
+     * secure, explicit map intent.
+     *
+     * @param context The context used to query the PackageManager.
+     * @param message The SmsCbMessage containing the geographic information.
+     * @return An explicit Intent to launch the secure map activity, or null if no
+     *         valid geo data is found or security checks fail.
+     */
+    public static Intent getMapIntent(Context context, SmsCbMessage message) {
+        String geoUriString = buildGeoUriString(message);
+        if (geoUriString == null) {
+            Log.e(TAG, "Could not build geo URI from message.");
+            if (message.getGeometries() == null || message.getGeometries().isEmpty()) {
+                logMapMetric(message, CellBroadcastMetrics.ERRTYPE_MAP_NO_GEOMETRY_DATA);
+            } else {
+                logMapMetric(message, CellBroadcastMetrics.ERRTYPE_MAP_URI_ENCODING_FAILED);
+            }
+            return null;
+        }
+        Log.d(TAG, "getMapIntent: geoUri=" + geoUriString);
+
+        ResolveInfo targetActivityInfo = getMapTargetActivity(context);
+
+        if (targetActivityInfo != null && targetActivityInfo.activityInfo != null) {
+            Intent explicitIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(geoUriString));
+            explicitIntent.setClassName(targetActivityInfo.activityInfo.packageName,
+                    targetActivityInfo.activityInfo.name);
+            explicitIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            return explicitIntent;
+        } else {
+            Log.e(TAG, "No secure and unique system activity found.");
+            logMapMetric(message, CellBroadcastMetrics.ERRTYPE_MAP_CORE_ACTIVITY_NOT_FOUND);
+        }
+        return null;
     }
 }

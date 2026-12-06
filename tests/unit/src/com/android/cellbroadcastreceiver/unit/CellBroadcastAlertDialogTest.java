@@ -50,6 +50,7 @@ import android.os.IThermalService;
 import android.os.Looper;
 import android.os.Message;
 import android.os.PowerManager;
+import android.platform.test.annotations.RequiresFlagsEnabled;
 import android.telephony.CbGeoUtils.Circle;
 import android.telephony.CbGeoUtils.Geometry;
 import android.telephony.CbGeoUtils.LatLng;
@@ -61,11 +62,14 @@ import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
 import android.text.Spannable;
 import android.text.TextUtils;
+import android.text.method.LinkMovementMethod;
 import android.text.style.URLSpan;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.textclassifier.TextClassifier;
+import android.view.textclassifier.TextLinks;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -84,23 +88,27 @@ import com.android.cellbroadcastreceiver.CellBroadcastReceiverApp;
 import com.android.cellbroadcastreceiver.CellBroadcastSettings;
 import com.android.cellbroadcastreceiver.CellBroadcastTranslateManager;
 import com.android.cellbroadcastreceiver.R;
-import com.android.cellbroadcastreceiver.flags.Flags;
+import com.android.cellbroadcastservice.CellBroadcastMetrics;
 import com.android.internal.telephony.CellBroadcastUtils;
 import com.android.internal.telephony.gsm.SmsCbConstants;
 import com.android.modules.utils.build.SdkLevel;
 
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 public class CellBroadcastAlertDialogTest extends
@@ -193,6 +201,7 @@ public class CellBroadcastAlertDialogTest extends
                         .cmas_presidential_alerts_channels_range_strings));
         mSmsCbMessageWithGeo = createSmsCbMessage(true);
         mSmsCbMessageWithoutGeo = createSmsCbMessage(false);
+        clearInvocations(mMockCBButtonManager);
         doAnswer(invocation -> {
             Consumer<Boolean> callback = invocation.getArgument(0);
             callback.accept(true);
@@ -205,11 +214,14 @@ public class CellBroadcastAlertDialogTest extends
         }).when(mMockCBTranslateManager).resolveTargetLanguage(any(), any());
         doReturn("legacy_linkify").when(mContext.getResources()).getString(R.string.link_method);
         CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = false;
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = false;
+        CellBroadcastAlertDialog.sIsMapFeatureEnabledForTest = false;
     }
 
     @After
     public void tearDown() throws Exception {
         CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = null;
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = null;
         CellBroadcastAlertDialog.sIsMapFeatureEnabledForTest = null;
         CellBroadcastMapLauncher.sIsMapActivityAvailableForTest = null;
         CellBroadcastSettings.resetResourcesCache();
@@ -255,7 +267,7 @@ public class CellBroadcastAlertDialogTest extends
                 r.run();
                 // if the assert succeeds, return
                 return;
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 waitTime += 100;
                 waitForMs(100);
             }
@@ -949,6 +961,7 @@ public class CellBroadcastAlertDialogTest extends
 
         CellBroadcastAlertDialog.sDisableDialogsForTest = disableDialogs;
         CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = false;
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = false;
         doAnswer(invocation -> {
             Consumer<Boolean> callback = invocation.getArgument(0);
             callback.accept(translatorReady);
@@ -1011,6 +1024,7 @@ public class CellBroadcastAlertDialogTest extends
             return;
         }
 
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = false;
         final String originalMessage = "Original Message";
         String systemLang = Locale.getDefault().getLanguage();
         SmsCbMessage message = createMessage(originalMessage, getDifferentLanguage(systemLang));
@@ -1035,7 +1049,7 @@ public class CellBroadcastAlertDialogTest extends
         if (mIsWatch) {
             return;
         }
-
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = false;
         String systemLang = Locale.getDefault().getLanguage();
         SmsCbMessage message = createMessage("Test Message", getDifferentLanguage(systemLang));
         TranslationTestSetupResult setup = setupActivityForTranslationTest(message,
@@ -1051,6 +1065,39 @@ public class CellBroadcastAlertDialogTest extends
         } finally {
             CellBroadcastAlertDialog.sDisableDialogsForTest = false;
         }
+    }
+
+    /**
+     * Tests that updating the alert text (e.g., onNewIntent) resets the translate button text.
+     */
+    public void testUpdateAlertText_ResetsTranslateButtonText() throws Throwable {
+        if (mIsWatch) {
+            return;
+        }
+
+        SmsCbMessage message = createMessage("First Message", "es");
+        TranslationTestSetupResult setup = setupActivityForTranslationTest(
+                message, true, true, true);
+        CellBroadcastAlertDialog activity = setup.dialog;
+
+        CellBroadcastAlertButtonManager mockButtonManager =
+                mock(CellBroadcastAlertButtonManager.class);
+        activity.setButtonManagerForTest(mockButtonManager);
+
+        // Simulate receiving a new alert scenario
+        SmsCbMessage newMessage = createMessage("Second Message", "es");
+        Intent intent = new Intent(activity, CellBroadcastAlertDialog.class);
+        ArrayList<SmsCbMessage> messageList = new ArrayList<>();
+        messageList.add(newMessage);
+        intent.putParcelableArrayListExtra(CellBroadcastAlertService.SMS_CB_MESSAGE_EXTRA,
+                messageList);
+
+        getInstrumentation().runOnMainSync(() -> {
+            activity.onNewIntent(intent);
+        });
+
+        // Check if the button text is reset to the default at least once
+        verify(mockButtonManager, atLeastOnce()).setTranslateButtonText(R.string.button_translate);
     }
 
     /**
@@ -1084,7 +1131,8 @@ public class CellBroadcastAlertDialogTest extends
             activity.updateButtons(message);
         });
 
-        verify(mMockCBButtonManager, atLeastOnce()).configureButtons(eq(false), anyBoolean());
+        verify(mMockCBButtonManager, atLeastOnce())
+                .configureButtons(eq(false), anyBoolean(), any());
     }
 
     /**
@@ -1116,16 +1164,108 @@ public class CellBroadcastAlertDialogTest extends
         }).when(mMockCBTranslateManager).resolveTargetLanguage(any(), any());
 
         getInstrumentation().runOnMainSync(
-                () -> activity.onLanguageDetectionCompleted(Optional.of(detectedULocale)));
+                () -> activity.onLanguageDetectionCompleted(
+                        java.util.Collections.singletonList(detectedULocale)));
+        getInstrumentation().waitForIdleSync();
 
         verify(mMockCBTranslateManager, atLeastOnce()).initializeTranslator(eq(detectedULocale),
                 eq(systemULocale));
     }
 
+    @Test
+    public void testTranslateButtonVisibility_AllLanguagesDifferent_ShowsButton() {
+        if (mIsWatch) {
+            return;
+        }
+
+        SmsCbMessage message = createMessage("Dual language message", null);
+        setPendingIntentForTranslation();
+        TranslationTestSetupResult result = setupActivityForTranslationTest(
+                message, true, true, true);
+        CellBroadcastAlertDialog activity = result.dialog;
+
+        ULocale esLocale = new ULocale("es");
+        ULocale frLocale = new ULocale("fr");
+        ULocale enLocale = new ULocale("en");
+
+        doAnswer(invocation -> {
+            Consumer<ULocale> callback = invocation.getArgument(1);
+            callback.accept(enLocale);
+            return null;
+        }).when(mMockCBTranslateManager).resolveTargetLanguage(any(), any());
+
+        getInstrumentation().runOnMainSync(
+                () -> activity.onLanguageDetectionCompleted(
+                        Arrays.asList(esLocale, frLocale)));
+        getInstrumentation().waitForIdleSync();
+
+        verify(mMockCBTranslateManager, atLeastOnce())
+                .initializeTranslator(eq(esLocale), eq(enLocale));
+    }
+
+    @Test
+    public void testTranslateButtonVisibility_DualLanguageContainsSystemLang_ShowsButton() {
+        if (mIsWatch) {
+            return;
+        }
+
+        SmsCbMessage message = createMessage("Message containing system lang", null);
+        setPendingIntentForTranslation();
+        TranslationTestSetupResult result = setupActivityForTranslationTest(
+                message, true, true, true);
+        CellBroadcastAlertDialog activity = result.dialog;
+
+        ULocale enLocale = new ULocale("en");
+        ULocale esLocale = new ULocale("es");
+
+        doAnswer(invocation -> {
+            Consumer<ULocale> callback = invocation.getArgument(1);
+            callback.accept(enLocale);
+            return null;
+        }).when(mMockCBTranslateManager).resolveTargetLanguage(any(), any());
+
+        getInstrumentation().runOnMainSync(
+                () -> activity.onLanguageDetectionCompleted(
+                        Arrays.asList(enLocale, esLocale)));
+        getInstrumentation().waitForIdleSync();
+
+        verify(mMockCBTranslateManager, atLeastOnce())
+                .initializeTranslator(eq(enLocale), eq(enLocale));
+    }
+
+    @Test
+    public void testTranslateButtonVisibility_SingleSystemLanguage_HidesButton() {
+        if (mIsWatch) {
+            return;
+        }
+
+        SmsCbMessage message = createMessage("Single system lang message", null);
+        setPendingIntentForTranslation();
+        TranslationTestSetupResult result = setupActivityForTranslationTest(
+                message, true, true, true);
+        CellBroadcastAlertDialog activity = result.dialog;
+
+        ULocale enLocale = new ULocale("en");
+
+        doAnswer(invocation -> {
+            Consumer<ULocale> callback = invocation.getArgument(1);
+            callback.accept(enLocale);
+            return null;
+        }).when(mMockCBTranslateManager).resolveTargetLanguage(any(), any());
+
+        getInstrumentation().runOnMainSync(
+                () -> activity.onLanguageDetectionCompleted(
+                        Arrays.asList(enLocale)));
+        getInstrumentation().waitForIdleSync();
+
+        verify(mMockCBTranslateManager, never())
+                .initializeTranslator(any(), any());
+    }
+
     /**
-     * Tests that onNewIntent() calls destroyTranslator() to clean up resources.
+     * Tests that onNewIntent() calls destroy(any()) to clean up resources.
      */
-    public void testOnNewIntentCallsDestroyTranslator() {
+    public void testOnNewIntentCallsDestroy() {
         // Skip on watches: The translation feature is explicitly disabled on Wear OS
         // (!isWatch() in isTranslateFeatureEnabled).
         if (mIsWatch) {
@@ -1138,7 +1278,7 @@ public class CellBroadcastAlertDialogTest extends
         CellBroadcastAlertDialog activity = result.dialog;
         Intent newIntent = createIntentWithMessage(createMessage("Second message", "en"));
         getInstrumentation().runOnMainSync(() -> activity.onNewIntent(newIntent));
-        verify(mMockCBTranslateManager, times(1)).destroyTranslator();
+        verify(mMockCBTranslateManager, atLeast(1)).destroy(any());
     }
 
     /**
@@ -1162,7 +1302,8 @@ public class CellBroadcastAlertDialogTest extends
         verify(mMockCBButtonManager, times(1)).showTranslationInProgress(eq(true));
 
         getInstrumentation().runOnMainSync(
-                () -> setup.dialog.onTranslationCompleted("Translated", true));
+                () -> setup.dialog.onTranslationCompleted("Translated",
+                        CellBroadcastMetrics.ERRTYPE_TRANSLATION_NONE));
         verify(mMockCBButtonManager, times(1)).showTranslationInProgress(eq(false));
     }
 
@@ -1190,7 +1331,8 @@ public class CellBroadcastAlertDialogTest extends
                 true, true, true);
 
         getInstrumentation().runOnMainSync(() -> {
-            result.dialog.onTranslationCompleted(translatedMessage, true);
+            result.dialog.onTranslationCompleted(translatedMessage,
+                    CellBroadcastMetrics.ERRTYPE_TRANSLATION_NONE);
         });
 
         TextView messageView = result.dialog.findViewById(R.id.message);
@@ -1219,8 +1361,8 @@ public class CellBroadcastAlertDialogTest extends
      */
     private boolean getShouldOfferTranslation(CellBroadcastAlertDialog activity) {
         try {
-            java.lang.reflect.Field field = CellBroadcastAlertDialog.class.getDeclaredField(
-                    "mShouldOfferTranslation");
+            Field field =
+                    CellBroadcastAlertDialog.class.getDeclaredField("mShouldOfferTranslation");
             field.setAccessible(true);
             return field.getBoolean(activity);
         } catch (NoSuchFieldException | IllegalAccessException e) {
@@ -1258,7 +1400,7 @@ public class CellBroadcastAlertDialogTest extends
                 any(), anyInt(), any(), anyInt(), anyInt(), anyInt(), any());
 
         assertFalse(getShouldOfferTranslation(spyActivity));
-        verify(mMockCBButtonManager).configureButtons(eq(false), anyBoolean());
+        verify(mMockCBButtonManager).configureButtons(eq(false), anyBoolean(), any());
     }
 
     public void testShowDownloadLanguageDialogSettingsIntentIsNullShowsToastAndHidesButton() {
@@ -1291,7 +1433,7 @@ public class CellBroadcastAlertDialogTest extends
         }
 
         assertFalse(getShouldOfferTranslation(activity));
-        verify(mMockCBButtonManager).configureButtons(eq(false), anyBoolean());
+        verify(mMockCBButtonManager).configureButtons(eq(false), anyBoolean(), any());
     }
 
     /**
@@ -1321,12 +1463,15 @@ public class CellBroadcastAlertDialogTest extends
         }).when(mMockCBTranslateManager).resolveTargetLanguage(any(), any());
 
         getInstrumentation().runOnMainSync(
-                () -> activity.onLanguageDetectionCompleted(Optional.of(detectedULocale)));
+                () -> activity.onLanguageDetectionCompleted(
+                        java.util.Collections.singletonList(detectedULocale)));
+        getInstrumentation().waitForIdleSync();
 
         verify(mMockCBTranslateManager, atLeastOnce()).initializeTranslator(eq(detectedULocale),
                 any());
-        verify(mMockCBButtonManager, atLeast(1)).configureButtons(anyBoolean(), anyBoolean());
-        verify(mMockCBButtonManager, atLeast(1)).configureButtons(eq(true), anyBoolean());
+        verify(mMockCBButtonManager, atLeast(1))
+                .configureButtons(anyBoolean(), anyBoolean(), any());
+        verify(mMockCBButtonManager, atLeast(1)).configureButtons(eq(true), anyBoolean(), any());
     }
 
     // Helper method to create a real SmsCbMessage instance
@@ -1377,17 +1522,14 @@ public class CellBroadcastAlertDialogTest extends
     public void testIsMapConfigEnabledReturnsTrue() throws Throwable {
         setMapConfigEnabled(true);
         setMapActivityAvailable(true);
-        CellBroadcastAlertDialog activity = startActivity();
-        assertTrue("enable_map should be true when mocked to true", activity.isMapConfigEnabled());
-        stopActivity();
+        assertTrue("enable_map should be true when mocked to true",
+                CellBroadcastAlertDialog.isMapConfigEnabled(mContext));
     }
 
     public void testIsMapConfigEnabledReturnsFalse() throws Throwable {
         setMapConfigEnabled(false);
-        CellBroadcastAlertDialog activity = startActivity();
         assertFalse("enable_map should be false when mocked to false",
-                activity.isMapConfigEnabled());
-        stopActivity();
+                CellBroadcastAlertDialog.isMapConfigEnabled(mContext));
     }
 
     public void testIsMapFlagEnabledWhenTestFlagTrueReturnsTrue() throws Throwable {
@@ -1409,46 +1551,35 @@ public class CellBroadcastAlertDialogTest extends
         SmsCbMessage message = createSmsCbMessage(true);
         Intent intent = createIntentWithMessage(message);
         CellBroadcastAlertDialog activity = startActivitySetMock(intent);
-        if (Flags.enableCellbroadcastMapViewer()) {
-            assertTrue(activity.isMapFlagEnabled());
-        } else {
-            assertFalse(activity.isMapFlagEnabled());
-        }
+        assertTrue(activity.isMapFlagEnabled());
     }
 
     public void testIsMapFeatureEnabledAllConditionsMetReturnsTrue() throws Throwable {
         CellBroadcastAlertDialog.sIsMapFeatureEnabledForTest = true;
         setMapConfigEnabled(true);
         setMapActivityAvailable(true);
-        CellBroadcastAlertDialog activity = startActivity();
-        assertTrue(activity.isMapFeatureEnabled(mSmsCbMessageWithGeo));
-        stopActivity();
+        assertTrue(CellBroadcastAlertDialog.isMapFeatureEnabled(mContext, mSmsCbMessageWithGeo));
     }
 
     public void testIsMapFeatureEnabledFlagOffReturnsFalse() throws Throwable {
         CellBroadcastAlertDialog.sIsMapFeatureEnabledForTest = false;
         setMapConfigEnabled(true);
         setMapActivityAvailable(true);
-        CellBroadcastAlertDialog activity = startActivity();
-        assertFalse(activity.isMapFeatureEnabled(mSmsCbMessageWithGeo));
-        stopActivity();
+        assertFalse(CellBroadcastAlertDialog.isMapFeatureEnabled(mContext, mSmsCbMessageWithGeo));
     }
 
     public void testIsMapFeatureEnabledConfigFalseReturnsFalse() throws Throwable {
         CellBroadcastAlertDialog.sIsMapFeatureEnabledForTest = true;
         setMapConfigEnabled(false);
-        CellBroadcastAlertDialog activity = startActivity();
-        assertFalse(activity.isMapFeatureEnabled(mSmsCbMessageWithGeo));
-        stopActivity();
+        assertFalse(CellBroadcastAlertDialog.isMapFeatureEnabled(mContext, mSmsCbMessageWithGeo));
     }
 
     public void testIsMapFeatureEnabledNoGeoInfoReturnsFalse() throws Throwable {
         CellBroadcastAlertDialog.sIsMapFeatureEnabledForTest = true;
         setMapConfigEnabled(true);
         setMapActivityAvailable(true);
-        CellBroadcastAlertDialog activity = startActivity();
-        assertFalse(activity.isMapFeatureEnabled(mSmsCbMessageWithoutGeo));
-        stopActivity();
+        assertFalse(CellBroadcastAlertDialog.isMapFeatureEnabled(
+                mContext, mSmsCbMessageWithoutGeo));
     }
 
     /**
@@ -1456,8 +1587,8 @@ public class CellBroadcastAlertDialogTest extends
      */
     private void setShouldOfferTranslation(CellBroadcastAlertDialog activity, boolean value) {
         try {
-            java.lang.reflect.Field field = CellBroadcastAlertDialog.class.getDeclaredField(
-                    "mShouldOfferTranslation");
+            Field field =
+                    CellBroadcastAlertDialog.class.getDeclaredField("mShouldOfferTranslation");
             field.setAccessible(true);
             field.setBoolean(activity, value);
         } catch (NoSuchFieldException | IllegalAccessException e) {
@@ -1485,7 +1616,7 @@ public class CellBroadcastAlertDialogTest extends
         getInstrumentation().runOnMainSync(() -> activity.updateButtons(message));
         getInstrumentation().waitForIdleSync();
 
-        verify(mMockCBButtonManager).configureButtons(eq(true), eq(true));
+        verify(mMockCBButtonManager).configureButtons(eq(true), eq(true), any());
     }
 
     public void testUpdateButtonsTranslateTrueMapFalse() throws Throwable {
@@ -1506,7 +1637,7 @@ public class CellBroadcastAlertDialogTest extends
         getInstrumentation().runOnMainSync(() -> activity.updateButtons(message));
         getInstrumentation().waitForIdleSync();
 
-        verify(mMockCBButtonManager).configureButtons(eq(true), eq(false));
+        verify(mMockCBButtonManager).configureButtons(eq(true), eq(false), any());
     }
 
     public void testUpdateButtonsTranslateFalseMapTrue() throws Throwable {
@@ -1523,7 +1654,7 @@ public class CellBroadcastAlertDialogTest extends
         getInstrumentation().runOnMainSync(() -> activity.updateButtons(message));
         getInstrumentation().waitForIdleSync();
 
-        verify(mMockCBButtonManager).configureButtons(eq(false), eq(true));
+        verify(mMockCBButtonManager).configureButtons(eq(false), eq(true), any());
     }
 
     public void testUpdateButtonsTranslateFalseMapFalse() throws Throwable {
@@ -1538,7 +1669,7 @@ public class CellBroadcastAlertDialogTest extends
         getInstrumentation().runOnMainSync(() -> activity.updateButtons(message));
         getInstrumentation().waitForIdleSync();
 
-        verify(mMockCBButtonManager).configureButtons(eq(false), eq(false));
+        verify(mMockCBButtonManager).configureButtons(eq(false), eq(false), any());
     }
 
     public void testMapButtonVisibilityConfigDisabled() throws Throwable {
@@ -1551,8 +1682,7 @@ public class CellBroadcastAlertDialogTest extends
         getInstrumentation().runOnMainSync(() -> activity.onResume());
         getInstrumentation().waitForIdleSync();
 
-        verify(mMockCBButtonManager, times(1)).configureButtons(anyBoolean(),
-                eq(false));
+        verify(mMockCBButtonManager, times(1)).configureButtons(anyBoolean(), eq(false), any());
     }
 
     public void testMapButtonVisibilityFeatureFlagDisabled() throws Throwable {
@@ -1565,8 +1695,7 @@ public class CellBroadcastAlertDialogTest extends
         getInstrumentation().runOnMainSync(() -> activity.onResume());
         getInstrumentation().waitForIdleSync();
 
-        verify(mMockCBButtonManager, times(1)).configureButtons(anyBoolean(),
-                eq(false));
+        verify(mMockCBButtonManager, times(1)).configureButtons(anyBoolean(), eq(false), any());
     }
 
     public void testMapButtonVisibilityNoGeoInfo() throws Throwable {
@@ -1579,13 +1708,13 @@ public class CellBroadcastAlertDialogTest extends
         getInstrumentation().runOnMainSync(() -> activity.onResume());
         getInstrumentation().waitForIdleSync();
 
-        verify(mMockCBButtonManager, times(1)).configureButtons(anyBoolean(),
-                eq(false));
+        verify(mMockCBButtonManager, times(1)).configureButtons(anyBoolean(), eq(false), any());
     }
 
     public void testMapButtonVisibilityWithGeoInfo() throws Throwable {
         setMapConfigEnabled(true);
         setMapActivityAvailable(true);
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = false;
         CellBroadcastAlertDialog.sIsMapFeatureEnabledForTest = true;
         SmsCbMessage message = createSmsCbMessage(true);
         Intent intent = createIntentWithMessage(message);
@@ -1593,8 +1722,7 @@ public class CellBroadcastAlertDialogTest extends
         getInstrumentation().runOnMainSync(() -> activity.onResume());
         getInstrumentation().waitForIdleSync();
 
-        verify(mMockCBButtonManager, times(1)).configureButtons(anyBoolean(),
-                eq(true));
+        verify(mMockCBButtonManager, times(1)).configureButtons(anyBoolean(), eq(true), any());
     }
 
     public void testOnMapClickWithGeometries() throws Throwable {
@@ -1677,7 +1805,8 @@ public class CellBroadcastAlertDialogTest extends
 
         // Simulate translation completion
         getInstrumentation().runOnMainSync(() -> {
-            setup.dialog.onTranslationCompleted("Translated Text", true);
+            setup.dialog.onTranslationCompleted("Translated Text",
+                    CellBroadcastMetrics.ERRTYPE_TRANSLATION_NONE);
         });
 
         // Verify mTranslateDone is true
@@ -1690,8 +1819,7 @@ public class CellBroadcastAlertDialogTest extends
      */
     private boolean getTranslateDone(CellBroadcastAlertDialog activity) {
         try {
-            java.lang.reflect.Field field = CellBroadcastAlertDialog.class.getDeclaredField(
-                    "mTranslateDone");
+            Field field = CellBroadcastAlertDialog.class.getDeclaredField("mTranslateDone");
             field.setAccessible(true);
             return field.getBoolean(activity);
         } catch (NoSuchFieldException | IllegalAccessException e) {
@@ -1718,7 +1846,8 @@ public class CellBroadcastAlertDialogTest extends
                 true);
 
         getInstrumentation().runOnMainSync(() -> {
-            setup.dialog.onTranslationCompleted("Translated Text", true);
+            setup.dialog.onTranslationCompleted("Translated Text",
+                    CellBroadcastMetrics.ERRTYPE_TRANSLATION_NONE);
         });
 
         clearInvocations(mMockCBButtonManager);
@@ -1729,7 +1858,8 @@ public class CellBroadcastAlertDialogTest extends
 
         assertTrue("mTranslateDone should remain true after onResume",
                 getTranslateDone(setup.dialog));
-        verify(mMockCBButtonManager, atLeastOnce()).configureButtons(eq(false), anyBoolean());
+        verify(mMockCBButtonManager, atLeastOnce())
+                .configureButtons(eq(false), anyBoolean(), any());
     }
 
     /**
@@ -1751,7 +1881,8 @@ public class CellBroadcastAlertDialogTest extends
 
         // 1. Complete translation for the first message
         getInstrumentation().runOnMainSync(() -> {
-            setup.dialog.onTranslationCompleted("Translated Text 1", true);
+            setup.dialog.onTranslationCompleted("Translated Text 1",
+                    CellBroadcastMetrics.ERRTYPE_TRANSLATION_NONE);
         });
 
         assertTrue(getTranslateDone(setup.dialog));
@@ -1965,10 +2096,8 @@ public class CellBroadcastAlertDialogTest extends
         setMapActivityAvailable(true);
         CellBroadcastAlertDialog.sIsMapFeatureEnabledForTest = true;
 
-        CellBroadcastAlertDialog activity = startActivity();
         assertTrue("Map feature should be enabled if activity is available",
-                activity.isMapFeatureEnabled(mSmsCbMessageWithGeo));
-        stopActivity();
+                CellBroadcastAlertDialog.isMapFeatureEnabled(mContext, mSmsCbMessageWithGeo));
     }
 
     public void testIsMapFeatureEnabledWhenActivityNotAvailableReturnsFalse() throws Throwable {
@@ -1981,16 +2110,15 @@ public class CellBroadcastAlertDialogTest extends
         setMapActivityAvailable(false);
         CellBroadcastAlertDialog.sIsMapFeatureEnabledForTest = true;
 
-        CellBroadcastAlertDialog activity = startActivity();
         assertFalse("Map feature should be disabled if no activity can handle the intent",
-                activity.isMapFeatureEnabled(mSmsCbMessageWithGeo));
-        stopActivity();
+                CellBroadcastAlertDialog.isMapFeatureEnabled(mContext, mSmsCbMessageWithGeo));
     }
 
     private void setMapActivityAvailable(boolean available) {
         CellBroadcastMapLauncher.sIsMapActivityAvailableForTest = available;
     }
 
+    @InstrumentationTest
     public void testUpdateButtonsOnDismiss() throws Throwable {
         // On Wear OS, alerts are displayed as notifications rather than using the full-screen
         // alert dialog. Therefore, testing dialog-specific UI logic is not applicable.
@@ -2013,7 +2141,7 @@ public class CellBroadcastAlertDialogTest extends
         CellBroadcastAlertDialog activity = startActivitySetMock(intent);
 
         getInstrumentation().runOnMainSync(() -> activity.updateButtons(msgWithGeo));
-        verify(mMockCBButtonManager, atLeastOnce()).configureButtons(anyBoolean(), eq(true));
+        verify(mMockCBButtonManager, atLeastOnce()).configureButtons(anyBoolean(), eq(true), any());
         clearInvocations(mMockCBButtonManager);
 
         getInstrumentation().runOnMainSync(() -> {
@@ -2021,6 +2149,419 @@ public class CellBroadcastAlertDialogTest extends
         });
         getInstrumentation().waitForIdleSync();
 
-        verify(mMockCBButtonManager, atLeastOnce()).configureButtons(anyBoolean(), eq(false));
+        verify(mMockCBButtonManager, atLeastOnce())
+                .configureButtons(anyBoolean(), eq(false), any());
+    }
+
+    public void testSmartLinkifyDisplaysTextImmediately() throws Throwable {
+        if (mIsWatch) {
+            return;
+        }
+
+        // Mock smart linkify method
+        doReturn("smart_linkify").when(mContext.getResources()).getString(R.string.link_method);
+
+        // Start activity with a message
+        CellBroadcastAlertDialog activity = startActivity();
+        waitForMs(100);
+
+        TextView textView = activity.findViewById(R.id.message);
+
+        // Mock TextClassifier to delay its response
+        TextClassifier mockClassifier = mock(TextClassifier.class);
+        textView.setTextClassifier(mockClassifier);
+
+        runTestOnUiThread(() -> textView.setMovementMethod(null));
+
+        // Create a new message to trigger onNewIntent and addLinks
+        SmsCbMessage newMessage = CellBroadcastAlertServiceTest.createMessage(12345);
+        String body = newMessage.getMessageBody();
+        Intent intent = createIntentWithMessage(newMessage);
+
+        // We use a latch to wait for the background thread to call generateLinks
+        CountDownLatch generateLinksCalledLatch = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            generateLinksCalledLatch.countDown();
+            // Delay the response to simulate background processing
+            Thread.sleep(1000);
+            return new TextLinks.Builder(body).build();
+        }).when(mockClassifier).generateLinks(any(TextLinks.Request.class));
+
+        // Call onNewIntent on the UI thread
+        runTestOnUiThread(() -> activity.onNewIntent(intent));
+
+        // Immediately after onNewIntent returns, the text should be set to the raw body
+        // because addLinks calls textView.setText(messageText) before starting the thread.
+        assertEquals(body, textView.getText().toString());
+        assertNotSame(LinkMovementMethod.getInstance(), textView.getMovementMethod());
+
+        // Now wait for generateLinks to be called to be sure the thread started
+        assertTrue("generateLinks should be called",
+                generateLinksCalledLatch.await(2, TimeUnit.SECONDS));
+
+        // The text should STILL be the raw body because we are sleeping in the background thread
+        assertEquals(body, textView.getText().toString());
+
+        // Now wait for the UI update (runOnUiThread in addLinks)
+        waitUntilAssertPasses(() -> {
+            // After the background thread finishes and runOnUiThread is executed,
+            // the text is set again and movement method is set.
+            assertEquals(body, textView.getText().toString());
+            assertSame(LinkMovementMethod.getInstance(), textView.getMovementMethod());
+        }, 5000);
+
+        stopActivity();
+    }
+
+    public void testProceedWithTranslationLanguageTranslationEnabled() {
+        if (mIsWatch) {
+            return;
+        }
+        doReturn(true)
+                .when(mContext.getResources())
+                .getBoolean(R.bool.enable_alert_language_translation);
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = true;
+        doReturn(true).when(mMockCBTranslateManager).canHandleTranslationRequest(any());
+
+        SmsCbMessage message = createSmsCbMessage(false);
+        Intent intent = createIntentWithMessage(message);
+        CellBroadcastAlertDialog activity = startActivitySetMock(intent);
+
+        getInstrumentation()
+                .runOnMainSync(
+                        () -> {
+                            try {
+                                Method method =
+                                        CellBroadcastAlertDialog.class.getDeclaredMethod(
+                                                "proceedWithTranslation");
+                                method.setAccessible(true);
+                                method.invoke(activity);
+                            } catch (Exception e) {
+                                fail("Failed to invoke proceedWithTranslation: " + e.getMessage());
+                            }
+                        });
+
+        verify(mMockCBTranslateManager)
+                .startIntentTranslation(eq(activity), eq(message.getMessageBody()), anyString());
+    }
+
+    public void testIsTranslateFeatureEnabledEitherWay() throws Throwable {
+        if (mIsWatch) {
+            return;
+        }
+        doReturn(true).when(mContext.getResources()).getBoolean(R.bool.enable_alert_translation);
+        doReturn(true)
+                .when(mContext.getResources())
+                .getBoolean(R.bool.enable_alert_language_translation);
+        CellBroadcastAlertDialog activity = startActivity();
+        Method method =
+                CellBroadcastAlertDialog.class.getDeclaredMethod("isTranslateFeatureEnabled");
+        method.setAccessible(true);
+
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = true;
+        CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = false;
+        assertTrue((Boolean) method.invoke(activity));
+
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = false;
+        CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = true;
+        assertTrue((Boolean) method.invoke(activity));
+
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = false;
+        CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = false;
+        assertFalse((Boolean) method.invoke(activity));
+    }
+
+    public void testInitTranslateOfferLanguageTranslationWhenAvailable() throws Throwable {
+        if (mIsWatch) {
+            return;
+        }
+
+        doReturn(true)
+                .when(mContext.getResources())
+                .getBoolean(R.bool.enable_alert_language_translation);
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = true;
+        CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = true;
+        doReturn(true).when(mMockCBTranslateManager).canHandleTranslationRequest(any());
+
+        SmsCbMessage message = createMessage("Test Alert", "es");
+        Intent intent = createIntentWithMessage(message);
+        CellBroadcastAlertDialog activity = startActivitySetMock(intent);
+
+        getInstrumentation()
+                .runOnMainSync(
+                        () -> {
+                            activity.initTranslate(message);
+                        });
+
+        Field field = CellBroadcastAlertDialog.class.getDeclaredField("mShouldOfferTranslation");
+        field.setAccessible(true);
+        assertTrue((Boolean) field.get(activity));
+
+        verify(mMockCBTranslateManager, never()).checkOnDeviceTranslationCapability(any());
+    }
+
+    public void testProceedWithTranslationCallsLanguageTranslationIntentApi() throws Exception {
+        if (mIsWatch) {
+            return;
+        }
+
+        doReturn(true)
+                .when(mContext.getResources())
+                .getBoolean(R.bool.enable_alert_language_translation);
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = true;
+        doReturn(true).when(mMockCBTranslateManager).canHandleTranslationRequest(any());
+
+        SmsCbMessage message = createSmsCbMessage(false);
+        Intent intent = createIntentWithMessage(message);
+        CellBroadcastAlertDialog activity = startActivitySetMock(intent);
+
+        getInstrumentation()
+                .runOnMainSync(
+                        () -> {
+                            try {
+                                Method method =
+                                        CellBroadcastAlertDialog.class.getDeclaredMethod(
+                                                "proceedWithTranslation");
+                                method.setAccessible(true);
+                                method.invoke(activity);
+                            } catch (Exception e) {
+                                fail("proceedWithTranslation failed " + e.getMessage());
+                            }
+                        });
+
+        verify(mMockCBTranslateManager, times(1))
+                .startIntentTranslation(eq(activity), eq(message.getMessageBody()), anyString());
+
+        verify(mMockCBTranslateManager, never()).startOnDeviceTranslation(anyString(), any());
+    }
+
+    public void testOnTranslationCompletedUpdatesUi() {
+        if (mIsWatch) {
+            return;
+        }
+
+        SmsCbMessage message = createSmsCbMessage(false);
+        Intent intent = createIntentWithMessage(message);
+        CellBroadcastAlertDialog activity = startActivitySetMock(intent);
+
+        String translatedText = "Translated Content";
+        TextView messageView = activity.findViewById(R.id.message);
+
+        getInstrumentation()
+                .runOnMainSync(
+                        () -> {
+                            activity.onTranslationCompleted(translatedText,
+                                    CellBroadcastMetrics.ERRTYPE_TRANSLATION_NONE);
+                        });
+
+        String expectedText = message.getMessageBody() + "\n\n" + translatedText;
+        assertEquals(expectedText, messageView.getText().toString());
+
+        assertTrue(getTranslateDone(activity));
+    }
+
+    public void testInitTranslateOnDeviceCapabilityFailHidesButton() throws Exception {
+        if (mIsWatch) {
+            return;
+        }
+
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = false;
+        CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = true;
+
+        doAnswer(
+                        invocation -> {
+                            Consumer<Boolean> callback = invocation.getArgument(0);
+                            callback.accept(false);
+                            return null;
+                        })
+                .when(mMockCBTranslateManager)
+                .checkOnDeviceTranslationCapability(any());
+
+        SmsCbMessage message = createMessage("Test Alert", "es");
+        Intent intent = createIntentWithMessage(message);
+        CellBroadcastAlertDialog activity = startActivitySetMock(intent);
+
+        getInstrumentation()
+                .runOnMainSync(
+                        () -> {
+                            activity.initTranslate(message);
+                        });
+
+        Field field = CellBroadcastAlertDialog.class.getDeclaredField("mShouldOfferTranslation");
+        field.setAccessible(true);
+        assertFalse((Boolean) field.get(activity));
+    }
+
+    public void testOnLanguageDetectionCompletedLanguageTranslationUpdatesUi() throws Exception {
+        if (mIsWatch) {
+            return;
+        }
+
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = true;
+        CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = false;
+        doReturn(true).when(mMockCBTranslateManager).canHandleTranslationRequest(any());
+
+        SmsCbMessage message = createMessage("Some text", null);
+        CellBroadcastAlertDialog activity = startActivitySetMock(createIntentWithMessage(message));
+
+        ULocale detectedLocale = new ULocale("es");
+        getInstrumentation()
+                .runOnMainSync(
+                        () -> {
+                            activity.onLanguageDetectionCompleted(
+                                    java.util.Collections.singletonList(detectedLocale));
+                        });
+
+        Field field = CellBroadcastAlertDialog.class.getDeclaredField("mShouldOfferTranslation");
+        field.setAccessible(true);
+        assertTrue((Boolean) field.get(activity));
+
+        verify(mMockCBTranslateManager, never()).initializeTranslator(any(), any());
+    }
+
+    public void testInitTranslateLanguageTranslationOfferWithoutSettingsIntent() throws Throwable {
+        if (mIsWatch) {
+            return;
+        }
+
+        doReturn(true)
+                .when(mContext.getResources())
+                .getBoolean(R.bool.enable_alert_language_translation);
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = true;
+        CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = false;
+        doReturn(true).when(mMockCBTranslateManager).canHandleTranslationRequest(any());
+        doReturn(null).when(mMockCBTranslateManager).getSettingsIntent();
+
+        SmsCbMessage message = createMessage("Test Message", "es");
+        CellBroadcastAlertDialog activity = startActivitySetMock(createIntentWithMessage(message));
+
+        getInstrumentation()
+                .runOnMainSync(
+                        () -> {
+                            activity.initTranslate(message);
+                        });
+
+        Field field = CellBroadcastAlertDialog.class.getDeclaredField("mShouldOfferTranslation");
+        field.setAccessible(true);
+        assertTrue((Boolean) field.get(getActivity()));
+    }
+
+    public void testHidesTranslateButtonAfterLanguageTranslationDone() throws Exception {
+        if (mIsWatch) {
+            return;
+        }
+
+        SmsCbMessage message = createSmsCbMessage(false);
+        CellBroadcastAlertDialog activity = startActivitySetMock(createIntentWithMessage(message));
+
+        setShouldOfferTranslation(activity, true);
+
+        getInstrumentation()
+                .runOnMainSync(
+                        () -> {
+                            activity.onTranslationCompleted("Translated Text",
+                                    CellBroadcastMetrics.ERRTYPE_TRANSLATION_NONE);
+                        });
+
+        getInstrumentation()
+                .runOnMainSync(
+                        () -> {
+                            activity.updateButtons(message);
+                        });
+
+        verify(mMockCBButtonManager, atLeastOnce())
+                .configureButtons(eq(false), anyBoolean(), any());
+    }
+
+    public void testOfferTranslationImmediateFallbackWhenOnDeviceDisabled() {
+        if (mIsWatch) {
+            return;
+        }
+
+        doReturn(true)
+                .when(mContext.getResources())
+                .getBoolean(R.bool.enable_alert_language_translation);
+        CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = false;
+        CellBroadcastAlertDialog.sIsLanguageTranslateFeatureEnabledForTest = true;
+        doReturn(true).when(mMockCBTranslateManager).canHandleTranslationRequest(any());
+
+        SmsCbMessage message = createMessage("Hola", "es");
+        CellBroadcastAlertDialog activity = startActivitySetMock(createIntentWithMessage(message));
+
+        getInstrumentation().runOnMainSync(() -> activity.initTranslate(message));
+
+        verify(mMockCBTranslateManager, never()).resolveTargetLanguage(any(), any());
+        assertTrue(getShouldOfferTranslation(activity));
+    }
+
+    public void testSmartLinkify_doesNotOverwriteNewerMessage() throws Throwable {
+        if (mIsWatch) {
+            return;
+        }
+
+        doReturn("smart_linkify").when(mContext.getResources()).getString(R.string.link_method);
+
+        CellBroadcastAlertDialog activity = startActivity();
+
+        // Message A
+        SmsCbMessage messageA = invokeGetLatestMessage(activity);
+        String bodyA = messageA.getMessageBody();
+
+        TextView textView = activity.findViewById(R.id.message);
+        TextClassifier mockClassifier = mock(TextClassifier.class);
+        textView.setTextClassifier(mockClassifier);
+
+        // Message B
+        SmsCbMessage messageB = CellBroadcastAlertServiceTest.createMessage(222);
+        String bodyB = messageB.getMessageBody();
+        Intent intentB = createIntentWithMessage(messageB);
+
+        CountDownLatch generateLinksStartedLatch = new CountDownLatch(1);
+        CountDownLatch messageBProcessedLatch = new CountDownLatch(1);
+
+        doAnswer(invocation -> {
+            generateLinksStartedLatch.countDown();
+            // Wait until Message B is processed by onNewIntent
+            messageBProcessedLatch.await(5, TimeUnit.SECONDS);
+            return new TextLinks.Builder(bodyA).build();
+        }).when(mockClassifier).generateLinks(any(TextLinks.Request.class));
+
+        // Trigger smart linkify for Message A
+        runTestOnUiThread(() -> {
+            try {
+                invokeAddLinks(activity, textView, bodyA, 2);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+
+        assertTrue("generateLinks should be called",
+            generateLinksStartedLatch.await(2, TimeUnit.SECONDS));
+
+        runTestOnUiThread(() -> activity.onNewIntent(intentB));
+        messageBProcessedLatch.countDown();
+
+        waitUntilAssertPasses(() -> {
+            assertEquals("Text should be bodyB because Message A's update was skipped",
+                bodyB, textView.getText().toString());
+        }, 2000);
+
+        stopActivity();
+    }
+
+
+    private SmsCbMessage invokeGetLatestMessage(CellBroadcastAlertDialog activity)
+        throws Exception {
+        Method method = CellBroadcastAlertDialog.class.getDeclaredMethod("getLatestMessage");
+        method.setAccessible(true);
+        return (SmsCbMessage) method.invoke(activity);
+    }
+
+    private void invokeAddLinks(CellBroadcastAlertDialog activity, TextView textView,
+        String messageText, int linkMethod) throws Exception {
+        Method method = CellBroadcastAlertDialog.class.getDeclaredMethod("addLinks",
+            TextView.class, String.class, int.class);
+        method.setAccessible(true);
+        method.invoke(activity, textView, messageText, linkMethod);
     }
 }

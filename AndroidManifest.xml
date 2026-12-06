@@ -40,6 +40,7 @@
     <uses-permission android:name="android.permission.RECEIVE_EMERGENCY_BROADCAST" />
     <uses-permission android:name="android.permission.READ_PRIVILEGED_PHONE_STATE" />
     <uses-permission android:name="android.permission.MODIFY_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.MODIFY_CELL_BROADCASTS" />
     <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
     <uses-permission android:name="android.permission.STATUS_BAR" />
@@ -86,6 +87,10 @@
 
         <service android:name="com.android.cellbroadcastreceiver.CellBroadcastConfigService"
                  android:exported="false" />
+
+        <service android:name="com.android.cellbroadcastreceiver.CellBroadcastRestrictedModeHelper$CellBroadcastJobService"
+                 android:permission="android.permission.BIND_JOB_SERVICE"
+                 android:exported="true" />
 
         <service android:name="com.android.cellbroadcastreceiver.CellBroadcastAlertReminder"
                  android:exported="false" />
@@ -170,6 +175,15 @@
                 <action android:name="android.telephony.action.SECRET_CODE" />
                 <!-- CMAS: To toggle test mode for cell broadcast testing on userdebug build -->
                 <data android:scheme="android_secret_code" android:host="2627" />
+            </intent-filter>
+        </receiver>
+
+        <receiver android:name="com.android.cellbroadcastreceiver.CellBroadcastConfigReceiver"
+            android:permission="android.permission.MODIFY_PHONE_STATE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.telephony.action.CB_DYNAMIC_CONFIG_UPDATED" />
+                <data android:scheme="content" android:mimeType="*/*" />
             </intent-filter>
         </receiver>
 

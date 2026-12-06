@@ -28,6 +28,7 @@ import android.content.ComponentName;
 import android.content.ContentProviderClient;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.content.SharedPreferences;
 import android.content.SharedPreferences.Editor;
 import android.content.pm.ActivityInfo;
@@ -56,6 +57,7 @@ import android.widget.Toast;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import androidx.preference.PreferenceManager;
 
+import com.android.cellbroadcastreceiver.flags.Flags;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.modules.utils.build.SdkLevel;
 
@@ -155,6 +157,12 @@ public class CellBroadcastReceiver extends BroadcastReceiver {
         } else if (CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED.equals(action)) {
             if (!intent.getBooleanExtra(
                     "android.telephony.extra.REBROADCAST_ON_UNLOCK", false)) {
+                CellBroadcastRestrictedModeHelper.syncRestrictedModePolicy(context);
+                if (Flags.enableDynamicConfigUpdate()) {
+                    DynamicConfigManager.sIsCarrierConfigUpdated = true;
+                    Log.d(TAG, "ACTION_CARRIER_CONFIG_CHANGED received. Carrier config updated "
+                            + "flag set.");
+                }
                 resetCellBroadcastChannelRanges();
                 int subId = intent.getIntExtra(CarrierConfigManager.EXTRA_SUBSCRIPTION_INDEX,
                         SubscriptionManager.INVALID_SUBSCRIPTION_ID);
@@ -182,7 +190,9 @@ public class CellBroadcastReceiver extends BroadcastReceiver {
             // configurations once moving back from APM. This should be fixed in lower layer
             // going forward.
             int ss = intent.getIntExtra(EXTRA_VOICE_REG_STATE, ServiceState.STATE_IN_SERVICE);
-            onServiceStateChanged(context, res, ss);
+            int subId = intent.getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX,
+                    SubscriptionManager.INVALID_SUBSCRIPTION_ID);
+            onServiceStateChanged(context, res, ss, subId);
         } else if (SubscriptionManager.ACTION_DEFAULT_SMS_SUBSCRIPTION_CHANGED.equals(action)) {
             if (!isMockModemRunning()) {
                 startConfigServiceToEnableChannels();
@@ -233,6 +243,17 @@ public class CellBroadcastReceiver extends BroadcastReceiver {
                         provider.resyncToSmsInbox(mContext);
                         return true;
                     });
+            if (Flags.enableDynamicConfigUpdate()) {
+                if (DynamicConfigManager.getConfigState(context)
+                        == DynamicConfigManager.STATE_UNKNOWN) {
+                    Log.d(TAG, "Config state is UNKNOWN on boot. Requesting config from provider.");
+                    DynamicConfigManager.requestConfigFromProvider(context);
+                } else {
+                    Log.d(TAG, "Config state is not UNKNOWN ("
+                            + DynamicConfigManager.getConfigState(context)
+                            + "). Skipping boot recovery request.");
+                }
+            }
         } else if (ACTION_CELLBROADCAST_USER_SWITCHED.equals(intent.getAction())) {
             Log.d(TAG, "CELLBROADCAST_USER_SWITCHED is received");
             if (!isRepresentativeUser(context)) {
@@ -248,6 +269,7 @@ public class CellBroadcastReceiver extends BroadcastReceiver {
     }
 
 
+
     /**
      * Get SystemProperties values
      *
@@ -259,8 +281,19 @@ public class CellBroadcastReceiver extends BroadcastReceiver {
         return SystemProperties.get(key, "").trim();
     }
 
-    private void onServiceStateChanged(Context context, Resources res, int ss) {
-        logd("onServiceStateChanged, ss: " + ss);
+    private void onServiceStateChanged(Context context, Resources res, int ss, int subId) {
+        logd("onServiceStateChanged, ss: " + ss + " subId: " + subId);
+
+        // b/463219964: Only process service state changes for the default subscription.
+        // Non-default subscriptions should not affect the CBR's roaming operator state.
+        int defaultSubId = SubscriptionManager.getDefaultSubscriptionId();
+        if (defaultSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID
+                && subId != defaultSubId
+                && subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+            logd("Skip onServiceStateChanged for non-default subId: " + subId);
+            return;
+        }
+
         // check whether to support roaming network
         String roamingOperator = null;
         if (ss != ServiceState.STATE_POWER_OFF) {
@@ -283,13 +316,33 @@ public class CellBroadcastReceiver extends BroadcastReceiver {
                 }
             }
 
-            // check roaming config only if the network oprator is not empty as the config
+            // check roaming config only if the network operator is not empty as the config
             // is based on operator numeric
             if (!TextUtils.isEmpty(networkOperator)) {
                 // No roaming supported by default
                 roamingOperator = "";
-                if ((tm.isNetworkRoaming() || ss != ServiceState.STATE_IN_SERVICE)
-                        && !networkOperator.equals(tm.getSimOperator())) {
+
+                boolean isNetworkRoaming = tm.isNetworkRoaming();
+                boolean isReallyRoaming = false;
+                if (SdkLevel.isAtLeastS() && Flags.enableTrueRoamingCheck()) {
+                    try {
+                        isReallyRoaming = !tm.getEquivalentHomePlmns().contains(networkOperator);
+                    } catch (Exception e) {
+                        loge("Exception while getting equivalent home plmns " + e);
+                    }
+                }
+
+                logd("isNetworkRoaming: " + isNetworkRoaming + ", ss: " + ss
+                        + ", networkOperator: " + networkOperator
+                        + ", simOperator: " + tm.getSimOperator()
+                        + ", isReallyRoaming: " + isReallyRoaming
+                        + ", flag: " + Flags.enableTrueRoamingCheck());
+
+                // For some carriers like Google Fi, isNetworkRoaming() may return false even if
+                // the device is roaming.
+                if ((isNetworkRoaming || ss != ServiceState.STATE_IN_SERVICE
+                        || isReallyRoaming) && !networkOperator.equals(tm.getSimOperator())) {
+                    logd("Roaming/NoService/TrueRoaming detected, checking roaming support");
                     String propRoamingPlmn =
                             getSystemProperties(ROAMING_PLMN_SUPPORTED_PROPERTY_KEY);
                     String[] roamingNetworks = propRoamingPlmn.isEmpty() ? res.getStringArray(
@@ -318,6 +371,7 @@ public class CellBroadcastReceiver extends BroadcastReceiver {
                         }
                     }
                 }
+                logd("Final roamingOperator: " + roamingOperator);
             }
         }
 
@@ -517,6 +571,9 @@ public class CellBroadcastReceiver extends BroadcastReceiver {
      * @return the supported roaming operator
      */
     public static String getRoamingOperatorSupported(Context context) {
+        if (isMockModemBinded()) {
+            return "";
+        }
         SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context);
         return sp.getString(ROAMING_OPERATOR_SUPPORTED, "");
     }
@@ -571,10 +628,40 @@ public class CellBroadcastReceiver extends BroadcastReceiver {
     }
 
     /**
+     * Verifies whether the given permission was requested by the preloaded
+     * version of the package, using the {@code MATCH_FACTORY_ONLY} flag.
+     */
+    static boolean isPermissionRequestedByPreload(Context context, String packageName,
+            String permissionName) {
+        try {
+            android.content.pm.PackageManager pm = context.getPackageManager();
+            android.content.pm.PackageInfo systemPackageInfo = pm.getPackageInfo(packageName,
+                    android.content.pm.PackageManager.GET_PERMISSIONS
+                            | android.content.pm.PackageManager.MATCH_FACTORY_ONLY);
+
+            if (systemPackageInfo != null && systemPackageInfo.requestedPermissions != null) {
+                for (String requested : systemPackageInfo.requestedPermissions) {
+                    if (permissionName.equals(requested)) {
+                        Log.d(TAG, "permission is requested by preload");
+                        return true;
+                    }
+                }
+            }
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            Log.w(TAG, "Package not found for preload check: " + packageName);
+        } catch (Exception e) {
+            Log.e(TAG, "Unexpected error getting package info for " + packageName, e);
+        }
+        Log.d(TAG, "permission is not requested by preload");
+        return false;
+    }
+
+    /**
      * initialize shared preferences before starting services
      */
     @VisibleForTesting
     public void initializeSharedPreference(Context context, int subId) {
+        mContext = context.getApplicationContext();
         if (isRepresentativeUser(context)) {
             Log.d(TAG, "initializeSharedPreference");
 
@@ -584,7 +671,12 @@ public class CellBroadcastReceiver extends BroadcastReceiver {
 
             if (!sharedPrefsHaveDefaultValues()) {
                 // Sets the default values of the shared preference if there isn't any.
-                PreferenceManager.setDefaultValues(mContext, R.xml.preferences, false);
+                if (mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_WATCH)) {
+                    PreferenceManager.setDefaultValues(mContext, R.xml.watch_preferences, false);
+                } else {
+
+                    PreferenceManager.setDefaultValues(mContext, R.xml.preferences, false);
+                }
 
                 sp.edit().putBoolean(CellBroadcastSettings.KEY_OVERRIDE_DND_SETTINGS_CHANGED,
                         false).apply();
@@ -596,6 +688,11 @@ public class CellBroadcastReceiver extends BroadcastReceiver {
                 // default.
                 if (ActivityManager.isRunningInUserTestHarness()) {
                     Log.d(TAG, "In test harness mode. Turn off emergency alert by default.");
+                    sp.edit().putBoolean(CellBroadcastSettings.KEY_ENABLE_ALERTS_MASTER_TOGGLE,
+                            false).apply();
+                }
+                if (CellBroadcastRestrictedModeHelper.isRestrictedMode(context)) {
+                    Log.d(TAG, "In restricted mode. Turn off emergency alert by default.");
                     sp.edit().putBoolean(CellBroadcastSettings.KEY_ENABLE_ALERTS_MASTER_TOGGLE,
                             false).apply();
                 }
@@ -751,7 +848,15 @@ public class CellBroadcastReceiver extends BroadcastReceiver {
      */
     @VisibleForTesting
     public void startConfigServiceToEnableChannels() {
-        startConfigService(mContext, CellBroadcastConfigService.ACTION_ENABLE_CHANNELS);
+        startConfigServiceToEnableChannels(mContext);
+    }
+
+    /**
+     * Trigger config service to enable channels.
+     * @param context Context
+     */
+    public static void startConfigServiceToEnableChannels(Context context) {
+        startConfigService(context, CellBroadcastConfigService.ACTION_ENABLE_CHANNELS);
     }
 
     /**

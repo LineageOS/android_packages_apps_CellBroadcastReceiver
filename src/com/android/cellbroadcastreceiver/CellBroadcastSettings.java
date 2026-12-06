@@ -52,6 +52,7 @@ import androidx.preference.PreferenceManager;
 import androidx.preference.PreferenceScreen;
 import androidx.preference.TwoStatePreference;
 
+import com.android.cellbroadcastreceiver.flags.Flags;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.modules.utils.build.SdkLevel;
 import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity;
@@ -59,13 +60,19 @@ import com.android.settingslib.widget.MainSwitchPreference;
 import com.android.settingslib.widget.SettingsBasePreferenceFragment;
 import com.android.settingslib.widget.SettingsThemeHelper;
 
+import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Settings activity for the cell broadcast receiver.
  */
 public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
+
+    private static final WeakHashMap<Resources,
+            WeakReference<CellBroadcastResourcesWrapper>> sWrapperCache =
+            new WeakHashMap<>();
 
     private static final String TAG = "CellBroadcastSettings";
 
@@ -169,6 +176,39 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
 
     /* End of user preferences keys section. */
 
+    private static final Map<String, String> sKeyMapping = new HashMap<>();
+    static {
+        sKeyMapping.put("amber_alerts_enabled_default", KEY_ENABLE_CMAS_AMBER_ALERTS);
+        sKeyMapping.put("extreme_threat_alerts_enabled_default",
+                KEY_ENABLE_CMAS_EXTREME_THREAT_ALERTS);
+        sKeyMapping.put("severe_threat_alerts_enabled_default",
+                KEY_ENABLE_CMAS_SEVERE_THREAT_ALERTS);
+        sKeyMapping.put("public_safety_messages_enabled_default",
+                KEY_ENABLE_PUBLIC_SAFETY_MESSAGES);
+        sKeyMapping.put("emergency_alerts_enabled_default", KEY_ENABLE_EMERGENCY_ALERTS);
+        sKeyMapping.put("test_alerts_enabled_default", KEY_ENABLE_TEST_ALERTS);
+        sKeyMapping.put("test_exercise_alerts_enabled_default", KEY_ENABLE_EXERCISE_ALERTS);
+        sKeyMapping.put("test_operator_defined_alerts_enabled_default",
+                KEY_OPERATOR_DEFINED_ALERTS);
+        sKeyMapping.put("state_local_test_alerts_enabled_default",
+                KEY_ENABLE_STATE_LOCAL_TEST_ALERTS);
+        sKeyMapping.put("master_toggle_enabled_default", KEY_ENABLE_ALERTS_MASTER_TOGGLE);
+        sKeyMapping.put("enable_alert_speech_default", KEY_ENABLE_ALERT_SPEECH);
+        sKeyMapping.put("area_update_info_alerts_enabled_default",
+                KEY_ENABLE_AREA_UPDATE_INFO_ALERTS);
+        sKeyMapping.put("public_safety_messages_full_screen_enabled_default",
+                KEY_ENABLE_PUBLIC_SAFETY_MESSAGES_FULL_SCREEN);
+        sKeyMapping.put("override_dnd_default", KEY_OVERRIDE_DND);
+        sKeyMapping.put("receive_cmas_in_second_language", KEY_RECEIVE_CMAS_IN_SECOND_LANGUAGE);
+        sKeyMapping.put("enable_alert_vibrate_default", KEY_ENABLE_ALERT_VIBRATE);
+    }
+
+    private static final Map<String, String> sStringKeyMapping = new HashMap<>();
+    static {
+        sStringKeyMapping.put("alert_reminder_interval_in_min_default",
+                KEY_ALERT_REMINDER_INTERVAL);
+    }
+
     // Key for shared preference which represents whether user has changed any preference
     @VisibleForTesting
     public static final String ANY_PREFERENCE_CHANGED_BY_USER = "any_preference_changed_by_user";
@@ -190,6 +230,7 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
      */
     private static final String CBR_MODULE_PERMISSION =
             "com.android.cellbroadcastservice.FULL_ACCESS_CELL_BROADCAST_HISTORY";
+
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -308,7 +349,46 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
         } else {
             PreferenceManager.setDefaultValues(c, R.xml.preferences, true);
         }
+        if (CellBroadcastRestrictedModeHelper.isRestrictedMode(c)) {
+            Log.d(TAG, "In restricted mode. Turn off emergency alert by default on reset.");
+            PreferenceManager.getDefaultSharedPreferences(c).edit()
+                    .putBoolean(KEY_ENABLE_ALERTS_MASTER_TOGGLE, false).apply();
+        }
+        if (Flags.enableDynamicConfigUpdate()) {
+            applyDynamicConfigOverrides(c);
+        }
         setPreferenceChanged(c, false);
+    }
+
+    private static void applyDynamicConfigOverrides(Context c) {
+        SharedPreferences.Editor editor = PreferenceManager.getDefaultSharedPreferences(c).edit();
+        Resources res = CellBroadcastSettings.getResourcesForDefaultSubId(c);
+
+        for (Map.Entry<String, String> entry : sKeyMapping.entrySet()) {
+            String resKey = entry.getKey();
+            String prefKey = entry.getValue();
+
+            int id = res.getIdentifier(resKey, "bool", c.getPackageName());
+            if (id != 0) {
+                boolean value = res.getBoolean(id);
+                editor.putBoolean(prefKey, value);
+                Log.d(TAG, "Applying dynamic override for " + prefKey + " to " + value);
+            }
+        }
+
+        for (Map.Entry<String, String> entry : sStringKeyMapping.entrySet()) {
+            String resKey = entry.getKey();
+            String prefKey = entry.getValue();
+
+            int id = res.getIdentifier(resKey, "string", c.getPackageName());
+            if (id != 0) {
+                String value = res.getString(id);
+                editor.putString(prefKey, value);
+                Log.d(TAG, "Applying dynamic override for " + prefKey + " to " + value);
+            }
+        }
+
+        editor.apply();
     }
 
     /**
@@ -324,6 +404,19 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
     private static void setPreferenceChanged(Context c, boolean changed) {
         SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(c);
         sp.edit().putBoolean(ANY_PREFERENCE_CHANGED_BY_USER, changed).apply();
+    }
+
+    /**
+     * Notify the system that area info updates are enabled/disabled.
+     * @param context the application context
+     * @param enabled whether area info updates are enabled
+     */
+    public static void notifyAreaInfoUpdate(Context context, boolean enabled) {
+        Intent areaInfoIntent = new Intent(AREA_INFO_UPDATE_ACTION);
+        areaInfoIntent.putExtra(AREA_INFO_UPDATE_ENABLED_EXTRA, enabled);
+        // sending broadcast protected by the permission which is only
+        // granted for CBR mainline module.
+        context.sendBroadcastAsUser(areaInfoIntent, UserHandle.SYSTEM, CBR_MODULE_PERMISSION);
     }
 
     /**
@@ -462,6 +555,10 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
 
             Resources res = CellBroadcastSettings.getResourcesForDefaultSubId(getContext());
 
+            if (Flags.enableDynamicConfigUpdate()) {
+                applyDynamicTitlesAndSummaries(res);
+            }
+
             mDisableSevereWhenExtremeDisabled = res.getBoolean(
                     R.bool.disable_severe_when_extreme_disabled);
 
@@ -483,7 +580,8 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
                             // check if area update was disabled
                             if (pref.getKey().equals(KEY_ENABLE_AREA_UPDATE_INFO_ALERTS)) {
                                 boolean isEnabledAlert = (Boolean) newValue;
-                                notifyAreaInfoUpdate(isEnabledAlert);
+                                CellBroadcastSettings.notifyAreaInfoUpdate(
+                                        getContext(), isEnabledAlert);
                             }
 
                             onPreferenceChangedByUser(getContext(), true);
@@ -777,7 +875,7 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
             }
             if (mAlertsHeader != null) {
                 mAlertsHeader.setVisible(
-                        !getContext().getString(R.string.alerts_header_summary).isEmpty());
+                        !res.getString(R.string.alerts_header_summary).isEmpty());
                 if (isWatch && !mAlertsHeader.isVisible()) {
                     preferenceScreen.removePreference(mAlertsHeader);
                 }
@@ -880,8 +978,9 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
                 mAreaUpdateInfoCheckBox.setChecked(
                         resetCarrierDefault ? alertsEnabled && res.getBoolean(
                                 R.bool.area_update_info_alerts_enabled_default) : alertsEnabled);
-                notifyAreaInfoUpdate(resetCarrierDefault ? alertsEnabled && res.getBoolean(
-                        R.bool.area_update_info_alerts_enabled_default) : alertsEnabled);
+                CellBroadcastSettings.notifyAreaInfoUpdate(getContext(),
+                        resetCarrierDefault ? alertsEnabled && res.getBoolean(
+                                R.bool.area_update_info_alerts_enabled_default) : alertsEnabled);
             }
             if (mEmergencyAlertsCheckBox != null) {
                 mEmergencyAlertsCheckBox.setEnabled(alertsEnabled);
@@ -921,16 +1020,6 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
             }
         }
 
-        private void notifyAreaInfoUpdate(boolean enabled) {
-            Intent areaInfoIntent = new Intent(AREA_INFO_UPDATE_ACTION);
-            areaInfoIntent.putExtra(AREA_INFO_UPDATE_ENABLED_EXTRA, enabled);
-            // sending broadcast protected by the permission which is only
-            // granted for CBR mainline module.
-            getContext().sendBroadcastAsUser(areaInfoIntent, UserHandle.SYSTEM,
-                    CBR_MODULE_PERMISSION);
-        }
-
-
         @Override
         public void onResume() {
             super.onResume();
@@ -958,6 +1047,127 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
             setPreferenceChanged(context, true);
             // Notify backup manager a backup pass is needed.
             new BackupManager(context).dataChanged();
+        }
+
+        private void applyDynamicTitlesAndSummaries(Resources res) {
+            if (mMasterToggle != null) {
+                mMasterToggle.setTitle(res.getString(
+                        R.string.enable_alerts_master_toggle_title));
+                mMasterToggle.setSummary(res.getString(
+                        R.string.enable_alerts_master_toggle_summary));
+            }
+            if (mEmergencyAlertsCheckBox != null) {
+                mEmergencyAlertsCheckBox.setTitle(res.getString(
+                        R.string.enable_emergency_alerts_message_title));
+                mEmergencyAlertsCheckBox.setSummary(res.getString(
+                        R.string.enable_emergency_alerts_message_summary));
+            }
+            if (mPresidentialCheckBox != null) {
+                mPresidentialCheckBox.setTitle(res.getString(
+                        R.string.enable_cmas_presidential_alerts_title));
+                mPresidentialCheckBox.setSummary(res.getString(
+                        R.string.enable_cmas_presidential_alerts_summary));
+            }
+            if (mExtremeCheckBox != null) {
+                mExtremeCheckBox.setTitle(res.getString(
+                        R.string.enable_cmas_extreme_threat_alerts_title));
+                mExtremeCheckBox.setSummary(res.getString(
+                        R.string.enable_cmas_extreme_threat_alerts_summary));
+            }
+            if (mSevereCheckBox != null) {
+                mSevereCheckBox.setTitle(res.getString(
+                        R.string.enable_cmas_severe_threat_alerts_title));
+                mSevereCheckBox.setSummary(res.getString(
+                        R.string.enable_cmas_severe_threat_alerts_summary));
+            }
+            if (mAmberCheckBox != null) {
+                mAmberCheckBox.setTitle(res.getString(
+                        R.string.enable_cmas_amber_alerts_title));
+                mAmberCheckBox.setSummary(res.getString(
+                        R.string.enable_cmas_amber_alerts_summary));
+            }
+            if (mPublicSafetyMessagesChannelCheckBox != null) {
+                mPublicSafetyMessagesChannelCheckBox.setTitle(res.getString(
+                        R.string.enable_public_safety_messages_title));
+                mPublicSafetyMessagesChannelCheckBox.setSummary(res.getString(
+                        R.string.enable_public_safety_messages_summary));
+            }
+            if (mPublicSafetyMessagesChannelFullScreenCheckBox != null) {
+                mPublicSafetyMessagesChannelFullScreenCheckBox.setTitle(res.getString(
+                        R.string.enable_full_screen_public_safety_messages_title));
+                mPublicSafetyMessagesChannelFullScreenCheckBox.setSummary(res.getString(
+                        R.string.enable_full_screen_public_safety_messages_summary));
+            }
+            if (mStateLocalTestCheckBox != null) {
+                mStateLocalTestCheckBox.setTitle(res.getString(
+                        R.string.enable_state_local_test_alerts_title));
+                mStateLocalTestCheckBox.setSummary(res.getString(
+                        R.string.enable_state_local_test_alerts_summary));
+            }
+            if (mTestCheckBox != null) {
+                mTestCheckBox.setTitle(res.getString(
+                        R.string.enable_cmas_test_alerts_title));
+                mTestCheckBox.setSummary(res.getString(
+                        R.string.enable_cmas_test_alerts_summary));
+            }
+            if (mExerciseTestCheckBox != null) {
+                mExerciseTestCheckBox.setTitle(res.getString(
+                        R.string.enable_exercise_test_alerts_title));
+                mExerciseTestCheckBox.setSummary(res.getString(
+                        R.string.enable_exercise_test_alerts_summary));
+            }
+            if (mOperatorDefinedCheckBox != null) {
+                mOperatorDefinedCheckBox.setTitle(res.getString(
+                        R.string.enable_operator_defined_test_alerts_title));
+                mOperatorDefinedCheckBox.setSummary(res.getString(
+                        R.string.enable_operator_defined_test_alerts_summary));
+            }
+            if (mAreaUpdateInfoCheckBox != null) {
+                mAreaUpdateInfoCheckBox.setTitle(res.getString(
+                        R.string.enable_area_update_info_alerts_title));
+                mAreaUpdateInfoCheckBox.setSummary(res.getString(
+                        R.string.enable_area_update_info_alerts_summary));
+            }
+            if (mAlertHistory != null) {
+                mAlertHistory.setTitle(res.getString(
+                        R.string.emergency_alert_history_title));
+            }
+            if (mEnableVibrateCheckBox != null) {
+                mEnableVibrateCheckBox.setTitle(res.getString(
+                        R.string.enable_alert_vibrate_title));
+                mEnableVibrateCheckBox.setSummary(res.getString(
+                        R.string.enable_alert_vibrate_summary));
+            }
+            if (mReminderInterval != null) {
+                mReminderInterval.setTitle(res.getString(
+                        R.string.alert_reminder_interval_title));
+            }
+            if (mReceiveCmasInSecondLanguageCheckBox != null) {
+                mReceiveCmasInSecondLanguageCheckBox.setTitle(res.getString(
+                        R.string.receive_cmas_in_second_language_title));
+                mReceiveCmasInSecondLanguageCheckBox.setSummary(res.getString(
+                        R.string.receive_cmas_in_second_language_summary));
+            }
+            if (mOverrideDndCheckBox != null) {
+                mOverrideDndCheckBox.setTitle(res.getString(
+                        R.string.override_dnd_title));
+                mOverrideDndCheckBox.setSummary(res.getString(
+                        R.string.override_dnd_summary));
+            }
+            if (mSpeechCheckBox != null) {
+                mSpeechCheckBox.setTitle(res.getString(
+                        R.string.enable_alert_speech_title));
+                mSpeechCheckBox.setSummary(res.getString(
+                        R.string.enable_alert_speech_summary));
+            }
+            if (mAlertPreferencesCategory != null) {
+                mAlertPreferencesCategory.setTitle(res.getString(
+                        R.string.alert_preferences_title));
+            }
+            if (mAlertCategory != null) {
+                mAlertCategory.setTitle(res.getString(
+                        R.string.emergency_alerts_title));
+            }
         }
     }
 
@@ -1097,6 +1307,10 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
 
             Resources res = CellBroadcastSettings.getResourcesForDefaultSubId(getContext());
 
+            if (Flags.enableDynamicConfigUpdate()) {
+                applyDynamicTitlesAndSummaries(res);
+            }
+
             mDisableSevereWhenExtremeDisabled = res.getBoolean(
                     R.bool.disable_severe_when_extreme_disabled);
 
@@ -1118,7 +1332,8 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
                             // check if area update was disabled
                             if (pref.getKey().equals(KEY_ENABLE_AREA_UPDATE_INFO_ALERTS)) {
                                 boolean isEnabledAlert = (Boolean) newValue;
-                                notifyAreaInfoUpdate(isEnabledAlert);
+                                CellBroadcastSettings.notifyAreaInfoUpdate(
+                                        getContext(), isEnabledAlert);
                             }
 
                             onPreferenceChangedByUser(getContext(), true);
@@ -1412,7 +1627,7 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
             }
             if (mAlertsHeader != null) {
                 mAlertsHeader.setVisible(
-                        !getContext().getString(R.string.alerts_header_summary).isEmpty());
+                        !res.getString(R.string.alerts_header_summary).isEmpty());
                 if (isWatch && !mAlertsHeader.isVisible()) {
                     preferenceScreen.removePreference(mAlertsHeader);
                 }
@@ -1515,8 +1730,9 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
                 mAreaUpdateInfoCheckBox.setChecked(
                         resetCarrierDefault ? alertsEnabled && res.getBoolean(
                                 R.bool.area_update_info_alerts_enabled_default) : alertsEnabled);
-                notifyAreaInfoUpdate(resetCarrierDefault ? alertsEnabled && res.getBoolean(
-                        R.bool.area_update_info_alerts_enabled_default) : alertsEnabled);
+                CellBroadcastSettings.notifyAreaInfoUpdate(getContext(),
+                        resetCarrierDefault ? alertsEnabled && res.getBoolean(
+                                R.bool.area_update_info_alerts_enabled_default) : alertsEnabled);
             }
             if (mEmergencyAlertsCheckBox != null) {
                 mEmergencyAlertsCheckBox.setEnabled(alertsEnabled);
@@ -1556,16 +1772,6 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
             }
         }
 
-        private void notifyAreaInfoUpdate(boolean enabled) {
-            Intent areaInfoIntent = new Intent(AREA_INFO_UPDATE_ACTION);
-            areaInfoIntent.putExtra(AREA_INFO_UPDATE_ENABLED_EXTRA, enabled);
-            // sending broadcast protected by the permission which is only
-            // granted for CBR mainline module.
-            getContext().sendBroadcastAsUser(areaInfoIntent, UserHandle.SYSTEM,
-                    CBR_MODULE_PERMISSION);
-        }
-
-
         @Override
         public void onResume() {
             super.onResume();
@@ -1593,6 +1799,127 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
             setPreferenceChanged(context, true);
             // Notify backup manager a backup pass is needed.
             new BackupManager(context).dataChanged();
+        }
+
+        private void applyDynamicTitlesAndSummaries(Resources res) {
+            if (mMasterToggle != null) {
+                mMasterToggle.setTitle(res.getString(
+                        R.string.enable_alerts_master_toggle_title));
+                mMasterToggle.setSummary(res.getString(
+                        R.string.enable_alerts_master_toggle_summary));
+            }
+            if (mEmergencyAlertsCheckBox != null) {
+                mEmergencyAlertsCheckBox.setTitle(res.getString(
+                        R.string.enable_emergency_alerts_message_title));
+                mEmergencyAlertsCheckBox.setSummary(res.getString(
+                        R.string.enable_emergency_alerts_message_summary));
+            }
+            if (mPresidentialCheckBox != null) {
+                mPresidentialCheckBox.setTitle(res.getString(
+                        R.string.enable_cmas_presidential_alerts_title));
+                mPresidentialCheckBox.setSummary(res.getString(
+                        R.string.enable_cmas_presidential_alerts_summary));
+            }
+            if (mExtremeCheckBox != null) {
+                mExtremeCheckBox.setTitle(res.getString(
+                        R.string.enable_cmas_extreme_threat_alerts_title));
+                mExtremeCheckBox.setSummary(res.getString(
+                        R.string.enable_cmas_extreme_threat_alerts_summary));
+            }
+            if (mSevereCheckBox != null) {
+                mSevereCheckBox.setTitle(res.getString(
+                        R.string.enable_cmas_severe_threat_alerts_title));
+                mSevereCheckBox.setSummary(res.getString(
+                        R.string.enable_cmas_severe_threat_alerts_summary));
+            }
+            if (mAmberCheckBox != null) {
+                mAmberCheckBox.setTitle(res.getString(
+                        R.string.enable_cmas_amber_alerts_title));
+                mAmberCheckBox.setSummary(res.getString(
+                        R.string.enable_cmas_amber_alerts_summary));
+            }
+            if (mPublicSafetyMessagesChannelCheckBox != null) {
+                mPublicSafetyMessagesChannelCheckBox.setTitle(res.getString(
+                        R.string.enable_public_safety_messages_title));
+                mPublicSafetyMessagesChannelCheckBox.setSummary(res.getString(
+                        R.string.enable_public_safety_messages_summary));
+            }
+            if (mPublicSafetyMessagesChannelFullScreenCheckBox != null) {
+                mPublicSafetyMessagesChannelFullScreenCheckBox.setTitle(res.getString(
+                        R.string.enable_full_screen_public_safety_messages_title));
+                mPublicSafetyMessagesChannelFullScreenCheckBox.setSummary(res.getString(
+                        R.string.enable_full_screen_public_safety_messages_summary));
+            }
+            if (mStateLocalTestCheckBox != null) {
+                mStateLocalTestCheckBox.setTitle(res.getString(
+                        R.string.enable_state_local_test_alerts_title));
+                mStateLocalTestCheckBox.setSummary(res.getString(
+                        R.string.enable_state_local_test_alerts_summary));
+            }
+            if (mTestCheckBox != null) {
+                mTestCheckBox.setTitle(res.getString(
+                        R.string.enable_cmas_test_alerts_title));
+                mTestCheckBox.setSummary(res.getString(
+                        R.string.enable_cmas_test_alerts_summary));
+            }
+            if (mExerciseTestCheckBox != null) {
+                mExerciseTestCheckBox.setTitle(res.getString(
+                        R.string.enable_exercise_test_alerts_title));
+                mExerciseTestCheckBox.setSummary(res.getString(
+                        R.string.enable_exercise_test_alerts_summary));
+            }
+            if (mOperatorDefinedCheckBox != null) {
+                mOperatorDefinedCheckBox.setTitle(res.getString(
+                        R.string.enable_operator_defined_test_alerts_title));
+                mOperatorDefinedCheckBox.setSummary(res.getString(
+                        R.string.enable_operator_defined_test_alerts_summary));
+            }
+            if (mAreaUpdateInfoCheckBox != null) {
+                mAreaUpdateInfoCheckBox.setTitle(res.getString(
+                        R.string.enable_area_update_info_alerts_title));
+                mAreaUpdateInfoCheckBox.setSummary(res.getString(
+                        R.string.enable_area_update_info_alerts_summary));
+            }
+            if (mAlertHistory != null) {
+                mAlertHistory.setTitle(res.getString(
+                        R.string.emergency_alert_history_title));
+            }
+            if (mEnableVibrateCheckBox != null) {
+                mEnableVibrateCheckBox.setTitle(res.getString(
+                        R.string.enable_alert_vibrate_title));
+                mEnableVibrateCheckBox.setSummary(res.getString(
+                        R.string.enable_alert_vibrate_summary));
+            }
+            if (mReminderInterval != null) {
+                mReminderInterval.setTitle(res.getString(
+                        R.string.alert_reminder_interval_title));
+            }
+            if (mReceiveCmasInSecondLanguageCheckBox != null) {
+                mReceiveCmasInSecondLanguageCheckBox.setTitle(res.getString(
+                        R.string.receive_cmas_in_second_language_title));
+                mReceiveCmasInSecondLanguageCheckBox.setSummary(res.getString(
+                        R.string.receive_cmas_in_second_language_summary));
+            }
+            if (mOverrideDndCheckBox != null) {
+                mOverrideDndCheckBox.setTitle(res.getString(
+                        R.string.override_dnd_title));
+                mOverrideDndCheckBox.setSummary(res.getString(
+                        R.string.override_dnd_summary));
+            }
+            if (mSpeechCheckBox != null) {
+                mSpeechCheckBox.setTitle(res.getString(
+                        R.string.enable_alert_speech_title));
+                mSpeechCheckBox.setSummary(res.getString(
+                        R.string.enable_alert_speech_summary));
+            }
+            if (mAlertPreferencesCategory != null) {
+                mAlertPreferencesCategory.setTitle(res.getString(
+                        R.string.alert_preferences_title));
+            }
+            if (mAlertCategory != null) {
+                mAlertCategory.setTitle(res.getString(
+                        R.string.emergency_alerts_title));
+            }
         }
     }
 
@@ -1705,13 +2032,27 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
      * @return The resource
      */
     public static @NonNull Resources getResources(@NonNull Context context, int subId) {
-
+        Resources res;
         if (subId == SubscriptionManager.DEFAULT_SUBSCRIPTION_ID
                 || !SubscriptionManager.isValidSubscriptionId(subId)) {
-            return context.getResources();
+            res = context.getResources();
+        } else {
+            res = SubscriptionManager.getResourcesForSubId(context, subId);
         }
-
-        return SubscriptionManager.getResourcesForSubId(context, subId);
+        if (Flags.enableDynamicConfigUpdate()) {
+            synchronized (sWrapperCache) {
+                WeakReference<CellBroadcastResourcesWrapper> weakWrapper =
+                        sWrapperCache.get(res);
+                CellBroadcastResourcesWrapper wrapper = weakWrapper != null
+                        ? weakWrapper.get() : null;
+                if (wrapper == null) {
+                    wrapper = new CellBroadcastResourcesWrapper(context, res);
+                    sWrapperCache.put(res, new WeakReference<>(wrapper));
+                }
+                return wrapper;
+            }
+        }
+        return res;
     }
 
     /**
@@ -1758,6 +2099,9 @@ public class CellBroadcastSettings extends CollapsingToolbarBaseActivity {
 
             Context newContext = context.createConfigurationContext(overrideConfig);
             res = newContext.getResources();
+            if (Flags.enableDynamicConfigUpdate()) {
+                res = new CellBroadcastResourcesWrapper(newContext, res);
+            }
 
             sResourcesCacheByOperator.put(operator, res);
             return res;

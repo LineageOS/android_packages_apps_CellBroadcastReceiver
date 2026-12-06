@@ -176,9 +176,12 @@
     <string name="notification_cb_settings_changed_title" msgid="8404224790323899805">"Ayarlarınız değişti"</string>
     <string name="notification_cb_settings_changed_text" msgid="8722470940705858715">"SIM\'iniz değiştiği için kablosuz acil durum uyarısı ayarları sıfırlandı"</string>
     <string name="button_translate" msgid="905455737012993000">"Çeviri"</string>
+    <string name="button_translate_to" msgid="1000343923977931687">"Çeviri (%1$s)"</string>
     <string name="translation_failed_toast" msgid="2716408960127862588">"Kullanılabilir çeviri yok"</string>
+    <string name="translation_no_internet_message" msgid="4804236926220494548">"Çevirileri kullanmak için kablosuz veya mobil ağa bağlanın"</string>
+    <string name="translate_button_try_again" msgid="4562449661479576772">"Tekrar dene"</string>
     <string name="translation_consent_title" msgid="2844204601896691006">"Çeviriler etkinleştirilsin mi?"</string>
-    <string name="translation_consent_message" msgid="4588089129784705987">"Çeviriler otomatik olarak yapılır ve hatalı olabilir"</string>
+    <string name="translation_consent_message" msgid="4117748444806670994">"Çeviriler otomatik olarak yapılır ve hatalı olabilir. Veri ücretleri alınabilir."</string>
     <string name="translation_consent_positive_button" msgid="1610706966371761921">"Aç"</string>
     <string name="translation_consent_negative_button" msgid="9145526759331800269">"Hayır, teşekkürler"</string>
     <string name="download_language_title" msgid="4970919897003512279">"İndirilmesi gerekiyor"</string>

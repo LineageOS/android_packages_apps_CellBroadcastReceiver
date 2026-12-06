@@ -54,22 +54,26 @@
     },
     "Alert Messages Level 2": {
       "default_value": "true",
-      "toggle_avail": "true"
+      "toggle_avail": "false"
     },
     "Alert Messages Level 3": {
       "default_value": "true",
-      "toggle_avail": "true"
+      "toggle_avail": "false"
     },
-    "Information Messages in Spanish": {
+    "Amber Alert": {
       "default_value": "true",
       "toggle_avail": "true"
     },
-    "Amber Alert Messages in Spanish": {
-      "default_value": "true",
+    "Monthly Test Alert": {
+      "default_value": "false",
       "toggle_avail": "true"
     },
-    "Exercise Alert Messages in Spanish": {
-      "default_value": "true",
+    "Exercise Alert": {
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+    "Other Alert": {
+      "default_value": "false",
       "toggle_avail": "true"
     },
     "Reserved for future deployments": {
@@ -355,6 +359,33 @@
       "toggle_avail": "true"
     },
     "Brug altid fuld lydstyrke ved underretninger": { //"Always alert at full volume"
+      "default_value": "false",
+      "toggle_avail": "true"
+    }
+  },
+  "finland": {
+    "FI-Alert Severe Alert (Silent)": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "FI-Alert Public Authority Announcement": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "FI-Alert Test Alert": {
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+    "FI-Alert Exercise Alert": {
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+
+    "Vibration": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "Always alert at full volume": {
       "default_value": "false",
       "toggle_avail": "true"
     }
@@ -1450,16 +1481,6 @@
       "toggle_avail": "true"
     }
   },
-  "czech_tmobile": {
-    "Vibration": {
-      "default_value": "true",
-      "toggle_avail": "true"
-    },
-    "Always alert at full volume": {
-      "default_value": "false",
-      "toggle_avail": "true"
-    }
-  },
   "slovakia_telekom": {
     "Vibration": {
       "default_value": "true",
@@ -1565,22 +1586,26 @@
     },
     "Alert Messages Level 2": {
       "default_value": "true",
-      "toggle_avail": "true"
+      "toggle_avail": "false"
     },
     "Alert Messages Level 3": {
       "default_value": "true",
-      "toggle_avail": "true"
+      "toggle_avail": "false"
     },
-    "Information Messages in Spanish": {
+    "Amber Alert": {
       "default_value": "true",
       "toggle_avail": "true"
     },
-    "Amber Alert Messages in Spanish": {
-      "default_value": "true",
+    "Monthly Test Alert": {
+      "default_value": "false",
       "toggle_avail": "true"
     },
-    "Exercise Alert Messages in Spanish": {
-      "default_value": "true",
+    "Exercise Alert": {
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+    "Other Alert": {
+      "default_value": "false",
       "toggle_avail": "true"
     },
     "Reserved for future deployments": {
@@ -1707,6 +1732,10 @@
       "default_value": "true",
       "toggle_avail": "true"
     },
+    "Speak alert message": {
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
     "Always alert at full volume": {
       "default_value": "false",
       "toggle_avail": "true"
@@ -1775,13 +1804,95 @@
     }
   },
   "morocco": {
-    "Alert": {
+    "Always alert at full volume": {
+      "default_value": "false",
+      "toggle_avail": "true"
+    }
+  },
+  "Sweden": {
+    "Important Alert": {
       "default_value": "true",
       "toggle_avail": "true"
     },
-    "Test alert": {
+    "Silent Important Alert": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "All clear": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "Important message": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "Vibration": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "Always alert at full volume": {
       "default_value": "false",
       "toggle_avail": "true"
+    }
+  },
+  "malaysia": {
+    "Severe Alert": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "Active Shooter Alert": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "Amber Alert": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "Test Alert": {
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+    "Exercise Alert": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "Informational - All Clear Alert": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "Always alert at full volume": {
+      "default_value": "false",
+      "toggle_avail": "true"
+    }
+  },
+  "czech": {
+    "Extreme Alert": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "Severe Alert": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "Danger": {
+      "default_value": "true",
+      "toggle_avail": "true"
+    },
+    "Test Message": {
+      "default_value": "false",
+      "toggle_avail": "true"
+    },
+    "Monthly Test Alert": {
+      "default_value": "false",
+      "toggle_avail": "false"
+    },
+    "Exercise Alert": {
+      "default_value": "false",
+      "toggle_avail": "false"
+    },
+    "EU-Reserved": {
+      "default_value": "false",
+      "toggle_avail": "false"
     },
     "Always alert at full volume": {
       "default_value": "false",

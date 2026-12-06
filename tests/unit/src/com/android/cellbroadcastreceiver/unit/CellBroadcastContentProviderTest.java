@@ -18,21 +18,28 @@ package com.android.cellbroadcastreceiver.unit;
 import static com.google.common.truth.Truth.assertThat;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ProviderInfo;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.database.Cursor;
+import android.database.MatrixCursor;
 import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.UserManager;
+import android.provider.Telephony;
 import android.provider.Telephony.CellBroadcasts;
 import android.telephony.CbGeoUtils.Circle;
 import android.telephony.CbGeoUtils.Geometry;
@@ -46,13 +53,18 @@ import android.test.mock.MockContentResolver;
 import android.test.mock.MockContext;
 import android.util.Log;
 
+import androidx.preference.PreferenceManager;
+import androidx.test.InstrumentationRegistry;
+
 import com.android.cellbroadcastreceiver.CbGeoUtils;
 import com.android.cellbroadcastreceiver.CellBroadcastDatabaseHelper;
+import com.android.cellbroadcastreceiver.R;
 import com.android.modules.utils.build.SdkLevel;
 
 import junit.framework.TestCase;
 
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
@@ -348,6 +360,58 @@ public class CellBroadcastContentProviderTest extends TestCase {
         cursor.close();
     }
 
+    @Test
+    public void testCallGetPreference_Enabled() {
+        when(mMockContext.getResources()).thenReturn(mMockResource);
+        when(mMockResource.getConfiguration()).thenReturn(new Configuration());
+        when(mMockResource.getBoolean(R.bool.show_main_switch_settings)).thenReturn(true);
+        SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(
+                InstrumentationRegistry.getTargetContext());
+        sp.edit().putBoolean("enable_alerts_master_toggle", true).commit();
+
+        Bundle result = mContentResolver.call(CONTENT_URI,
+                "get_preference", "enable_alerts_master_toggle", null);
+        assertThat(result).isNotNull();
+        assertThat(result.getBoolean("enable_alerts_master_toggle")).isTrue();
+    }
+
+    @Test
+    public void testCallGetPreference_Disabled() {
+        when(mMockContext.getResources()).thenReturn(mMockResource);
+        when(mMockResource.getConfiguration()).thenReturn(new Configuration());
+        when(mMockResource.getBoolean(R.bool.show_main_switch_settings)).thenReturn(true);
+        SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(
+                InstrumentationRegistry.getTargetContext());
+        sp.edit().putBoolean("enable_alerts_master_toggle", false).commit();
+
+        Bundle result = mContentResolver.call(CONTENT_URI,
+                "get_preference", "enable_alerts_master_toggle", null);
+        assertThat(result).isNotNull();
+        assertThat(result.getBoolean("enable_alerts_master_toggle")).isFalse();
+    }
+
+    @Test
+    public void testCallGetPreference_Unsupported() {
+        when(mMockContext.getResources()).thenReturn(mMockResource);
+        when(mMockResource.getConfiguration()).thenReturn(new Configuration());
+        when(mMockResource.getBoolean(R.bool.show_main_switch_settings)).thenReturn(false);
+        SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(
+                InstrumentationRegistry.getTargetContext());
+        sp.edit().putBoolean("enable_alerts_master_toggle", true).commit();
+
+        Bundle result = mContentResolver.call(CONTENT_URI,
+                "get_preference", "enable_alerts_master_toggle", null);
+        assertThat(result).isNotNull();
+        assertThat(result.containsKey("enable_alerts_master_toggle")).isFalse();
+    }
+
+    @Test
+    public void testCallGetPreference_WrongName() {
+        Bundle result = mContentResolver.call(CONTENT_URI,
+                "get_preference", "wrong_preference_name", null);
+        assertThat(result).isNull();
+    }
+
     /**
      * This is used to give the CellBroadcastContentProviderTest a mocked context which takes a
      * CellBroadcastProvider and attaches it to the ContentResolver.
@@ -362,6 +426,20 @@ public class CellBroadcastContentProviderTest extends TestCase {
             // Add given cellBroadcastProvider to mResolver, so that mResolver can send queries
             // to the provider.
             mResolver.addProvider("cellbroadcasts-app", cellBroadcastProvider);
+
+            ProviderInfo smsProviderInfo = new ProviderInfo();
+            smsProviderInfo.authority = "sms";
+            FakeSmsProvider smsProvider = new FakeSmsProvider();
+            smsProvider.attachInfoForTesting(
+                    InstrumentationRegistry.getTargetContext(), smsProviderInfo);
+            mResolver.addProvider("sms", smsProvider);
+
+            ProviderInfo mmsSmsProviderInfo = new ProviderInfo();
+            mmsSmsProviderInfo.authority = "mms-sms";
+            FakeSmsProvider mmsSmsProvider = new FakeSmsProvider();
+            mmsSmsProvider.attachInfoForTesting(
+                    InstrumentationRegistry.getTargetContext(), mmsSmsProviderInfo);
+            mResolver.addProvider("mms-sms", mmsSmsProvider);
         }
 
         @Override
@@ -406,6 +484,21 @@ public class CellBroadcastContentProviderTest extends TestCase {
         public int checkCallingOrSelfPermission(String permission) {
             return PackageManager.PERMISSION_GRANTED;
         }
+
+        @Override
+        public void enforceCallingOrSelfPermission(String permission, String message) {
+            // do nothing
+        }
+
+        @Override
+        public String getPackageName() {
+            return InstrumentationRegistry.getTargetContext().getPackageName();
+        }
+
+        @Override
+        public SharedPreferences getSharedPreferences(String name, int mode) {
+            return InstrumentationRegistry.getTargetContext().getSharedPreferences(name, mode);
+        }
     }
 
     private SmsCbMessage fakeSmsCbMessage(List<Geometry> geometries) {
@@ -442,4 +535,71 @@ public class CellBroadcastContentProviderTest extends TestCase {
             return super.getReadableDatabase();
         }
     }
- }
+
+    @Test
+    @InstrumentationTest
+    public void testWriteSmsInboxWithReadRestriction() {
+        when(mMockContext.getResources()).thenReturn(mMockResource);
+        when(mMockResource.getConfiguration()).thenReturn(new Configuration());
+        when(mMockResource.getText(anyInt())).thenReturn("CellBroadcast");
+        doReturn(true).when(mUserManager).isUserUnlocked();
+        if (SdkLevel.isAtLeastU()) {
+            doReturn(true).when(mUserManager).isMainUser();
+        } else {
+            doReturn(true).when(mUserManager).isSystemUser();
+        }
+        SmsCbMessage msg = fakeSmsCbMessage(null);
+        mCellBroadcastProviderTestable.writeMessageToSmsInbox(msg, mContext);
+
+        if (SdkLevel.isAtLeastC()) {
+            ArgumentCaptor<ContentValues> valuesCaptor =
+                    ArgumentCaptor.forClass(ContentValues.class);
+            verify(mMockSmsProvider, times(1)).insert(any(), valuesCaptor.capture());
+            ContentValues capturedValues = valuesCaptor.getValue();
+            assertThat(capturedValues.getAsBoolean(
+                    Telephony.ReadRestriction.RESTRICTED)).isFalse();
+        } else {
+            verify(mMockSmsProvider, times(1)).insert(any(), any());
+        }
+    }
+
+    private class FakeSmsProvider extends ContentProvider {
+        @Override
+        public boolean onCreate() {
+            return true;
+        }
+
+        @Override
+        public Cursor query(Uri uri, String[] projection, String selection,
+                String[] selectionArgs, String sortOrder) {
+            if (uri.toString().startsWith("content://mms-sms/threadID")) {
+                MatrixCursor cursor = new MatrixCursor(
+                        new String[]{android.provider.BaseColumns._ID});
+                cursor.addRow(new Object[]{123L});
+                return cursor;
+            }
+            return mMockSmsProvider.query(uri, projection, selection, selectionArgs,
+                    sortOrder);
+        }
+
+        @Override
+        public Uri insert(Uri uri, ContentValues values) {
+            return mMockSmsProvider.insert(uri, values);
+        }
+
+        @Override
+        public int delete(Uri uri, String selection, String[] selectionArgs) {
+            return mMockSmsProvider.delete(uri, selection, selectionArgs);
+        }
+
+        @Override
+        public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
+            return mMockSmsProvider.update(uri, values, selection, selectionArgs);
+        }
+
+        @Override
+        public String getType(Uri uri) {
+            return mMockSmsProvider.getType(uri);
+        }
+    }
+}

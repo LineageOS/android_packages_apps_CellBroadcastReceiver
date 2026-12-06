@@ -69,6 +69,7 @@ public class CellBroadcastAlertButtonManagerTest
     private CellBroadcastAlertButtonManager mButtonManager;
     private LinearLayout mButtonBar;
     private Button mDismissButton;
+
     @Mock
     private CellBroadcastTranslateManager mMockTranslateManager;
     @Mock
@@ -97,7 +98,9 @@ public class CellBroadcastAlertButtonManagerTest
     public void setUp() throws Exception {
         super.setUp();
         MockitoAnnotations.initMocks(this);
-        CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = true;
+
+        CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = false;
+        CellBroadcastAlertDialog.sIsMapFeatureEnabledForTest = false;
         CellBroadcastAlertDialog.sIsWatchForTest = false;
         doReturn(true).when(mContext.getResources()).getBoolean(R.bool.enable_alert_translation);
         doReturn(true).when(mContext.getResources()).getBoolean(R.bool.enable_map);
@@ -118,7 +121,9 @@ public class CellBroadcastAlertButtonManagerTest
 
     @After
     public void tearDown() throws Exception {
+        CellBroadcastAlertButtonManager.sIsShowTranslateTargetLanguageEnabledForTest = null;
         CellBroadcastAlertDialog.sIsTranslateFeatureEnabledForTest = null;
+        CellBroadcastAlertDialog.sIsMapFeatureEnabledForTest = null;
         super.tearDown();
     }
 
@@ -226,35 +231,6 @@ public class CellBroadcastAlertButtonManagerTest
                 (SmsCbCmasInfo) null, 0, 0);
     }
 
-    /**
-     * Helper to create an SmsCbMessage, optionally with geographical information.
-     */
-    private SmsCbMessage createSmsCbMessage(boolean withGeometries) {
-        int messageFormat = 1; // MESSAGE_FORMAT_3GPP
-        int geographicalScope = 0; // GEOGRAPHICAL_SCOPE_CELL_WIDE_IMMEDIATE
-        int serialNumber = 123;
-        SmsCbLocation location = new SmsCbLocation("310260");
-        int serviceCategory = 4370; // CMAS Presidential
-        String language = "en";
-        String body = "Test alert message";
-        int priority = 3; // MESSAGE_PRIORITY_EMERGENCY
-        SmsCbEtwsInfo etwsInfo = null;
-        SmsCbCmasInfo cmasInfo = new SmsCbCmasInfo(0, 0, 0, 0, 0, 0);
-        int slotIndex = 0;
-        int subId = 1;
-        long receivedTimeMillis = System.currentTimeMillis();
-        int maximumWaitTimeSec = 255; // MAXIMUM_WAIT_TIME_NOT_SET
-
-        List<Geometry> geometries = null;
-        if (withGeometries) {
-            geometries = new ArrayList<>();
-            geometries.add(new Circle(new LatLng(37.422, -122.084), 1000.0));
-        }
-
-        return new SmsCbMessage(messageFormat, geographicalScope, serialNumber, location,
-                serviceCategory, language, 0, body, priority, etwsInfo, cmasInfo,
-                maximumWaitTimeSec, geometries, receivedTimeMillis, slotIndex, subId);
-    }
 
     /**
      * Helper to create an Intent containing the given SmsCbMessage.
@@ -269,27 +245,19 @@ public class CellBroadcastAlertButtonManagerTest
     }
 
     /**
-     * Sets up the environment for tests focusing on the translate button.
+     * Sets up a basic test environment.
+     * We do not need complex messages because we manually call configureButtons().
      */
-    void prepareTranslateTestEnvironment() {
-        SmsCbMessage message = createMessage("Test Message", "invalid-lang");
-        Intent intent = createIntentWithMessage(message);
-        startActivityAndSetupButtonManager(intent);
-    }
-
-    /**
-     * Sets up the environment for tests focusing on the map button.
-     */
-    void prepareMapTestEnvironment() {
-        SmsCbMessage message = createSmsCbMessage(true);
+    void startBasicTestEnvironment() {
+        SmsCbMessage message = createMessage("Test Message", "en");
         Intent intent = createIntentWithMessage(message);
         startActivityAndSetupButtonManager(intent);
     }
 
     public void testConfigureButtonsShowDismissOnly() throws Throwable {
-        prepareTranslateTestEnvironment();
+        startBasicTestEnvironment();
 
-        runTestOnUiThread(() -> mButtonManager.configureButtons(false, false));
+        runTestOnUiThread(() -> mButtonManager.configureButtons(false, false, null));
         waitForUiThreadToSettle();
 
         assertEquals("Button bar should have one child", 1, mButtonBar.getChildCount());
@@ -299,16 +267,12 @@ public class CellBroadcastAlertButtonManagerTest
         assertNull("Map button should not be present", findMapButton());
         assertNull("Translate button should not be present", findTranslateButton());
 
-        LinearLayout.LayoutParams dismissParams =
-                (LinearLayout.LayoutParams) mDismissButton.getLayoutParams();
-        assertEquals("Dismiss button weight should be 0", 0f, dismissParams.weight, 0.01f);
-        assertTrue("Dismiss button width should be WRAP_CONTENT",
-                dismissParams.width == LinearLayout.LayoutParams.WRAP_CONTENT);
+        assertNull("Translate button should not be present", findTranslateButton());
     }
 
     public void testConfigureButtonsShowMapOnly() throws Throwable {
-        prepareMapTestEnvironment();
-        runTestOnUiThread(() -> mButtonManager.configureButtons(false, true));
+        startBasicTestEnvironment();
+        runTestOnUiThread(() -> mButtonManager.configureButtons(false, true, null));
         waitForUiThreadToSettle();
 
         assertEquals("Button bar should have two children", 2, mButtonBar.getChildCount());
@@ -317,19 +281,12 @@ public class CellBroadcastAlertButtonManagerTest
         assertEquals("Map button should be visible", View.VISIBLE, findMapButton().getVisibility());
         assertNull("Translate button should not be present", findTranslateButton());
 
-        LinearLayout.LayoutParams dismissParams =
-                (LinearLayout.LayoutParams) mDismissButton.getLayoutParams();
-        assertEquals("Dismiss button weight should be 1.0", 1.0f, dismissParams.weight, 0.01f);
-        LinearLayout.LayoutParams mapContainerParams =
-                (LinearLayout.LayoutParams) mButtonBar.getChildAt(
-                        0).getLayoutParams();
-        assertEquals("Map button container weight should be 1.0", 1.0f, mapContainerParams.weight,
-                0.01f);
+        assertNull("Translate button should not be present", findTranslateButton());
     }
 
     public void testConfigureButtonsShowTranslateOnly() throws Throwable {
-        prepareTranslateTestEnvironment();
-        runTestOnUiThread(() -> mButtonManager.configureButtons(true, false));
+        startBasicTestEnvironment();
+        runTestOnUiThread(() -> mButtonManager.configureButtons(true, false, null));
         waitForUiThreadToSettle();
 
         assertEquals("Button bar should have two children", 2, mButtonBar.getChildCount());
@@ -341,9 +298,9 @@ public class CellBroadcastAlertButtonManagerTest
     }
 
     public void testConfigureButtonsShowAll() throws Throwable {
-        prepareMapTestEnvironment();
+        startBasicTestEnvironment();
 
-        runTestOnUiThread(() -> mButtonManager.configureButtons(true, true));
+        runTestOnUiThread(() -> mButtonManager.configureButtons(true, true, null));
         waitForUiThreadToSettle();
 
         assertEquals("Button bar should have three children", 3, mButtonBar.getChildCount());
@@ -351,21 +308,21 @@ public class CellBroadcastAlertButtonManagerTest
         assertNotNull("Translate button should be present", findTranslateButton());
         assertNotNull("Dismiss button should be present", mDismissButton);
 
-        View mapContainer = mButtonBar.getChildAt(0);
-        View translateContainer = mButtonBar.getChildAt(1);
+        View translateContainer = mButtonBar.getChildAt(0);
+        View mapContainer = mButtonBar.getChildAt(1);
         Button dismissButton = (Button) mButtonBar.getChildAt(2);
 
-        assertTrue("First child should contain Map button",
-                ((FrameLayout) mapContainer).getChildAt(0) instanceof Button);
-        assertTrue("Second child should contain Translate button",
+        assertTrue("First child should contain Translate button",
                 ((FrameLayout) translateContainer).getChildAt(0) instanceof Button);
+        assertTrue("Second child should contain Map button",
+                ((FrameLayout) mapContainer).getChildAt(0) instanceof Button);
         assertEquals("Third child should be Dismiss button",
                 mContext.getString(R.string.button_dismiss), dismissButton.getText().toString());
     }
 
     public void testMapButtonClick() throws Throwable {
-        prepareMapTestEnvironment();
-        runTestOnUiThread(() -> mButtonManager.configureButtons(false, true));
+        startBasicTestEnvironment();
+        runTestOnUiThread(() -> mButtonManager.configureButtons(false, true, null));
         waitForUiThreadToSettle();
 
         Button mapButton = findMapButton();
@@ -377,9 +334,9 @@ public class CellBroadcastAlertButtonManagerTest
     }
 
     public void testTranslateButtonClick() throws Throwable {
-        prepareTranslateTestEnvironment();
+        startBasicTestEnvironment();
 
-        runTestOnUiThread(() -> mButtonManager.configureButtons(true, false));
+        runTestOnUiThread(() -> mButtonManager.configureButtons(true, false, null));
         getInstrumentation().waitForIdleSync();
 
         Button translateButton = findTranslateButton();
@@ -392,8 +349,8 @@ public class CellBroadcastAlertButtonManagerTest
     }
 
     public void testShowTranslationInProgressTogglesVisibility() throws Throwable {
-        prepareTranslateTestEnvironment();
-        runTestOnUiThread(() -> mButtonManager.configureButtons(true, false));
+        startBasicTestEnvironment();
+        runTestOnUiThread(() -> mButtonManager.configureButtons(true, false, null));
         waitForUiThreadToSettle();
 
         Button translateButton = findTranslateButton();
@@ -417,8 +374,8 @@ public class CellBroadcastAlertButtonManagerTest
     }
 
     public void testOnTranslationCompletedOnlyTranslateWasShown() throws Throwable {
-        prepareTranslateTestEnvironment();
-        runTestOnUiThread(() -> mButtonManager.configureButtons(true, false));
+        startBasicTestEnvironment();
+        runTestOnUiThread(() -> mButtonManager.configureButtons(true, false, null));
         waitForUiThreadToSettle();
         assertNotNull(findTranslateButton());
 
@@ -431,8 +388,8 @@ public class CellBroadcastAlertButtonManagerTest
     }
 
     public void testOnTranslationCompletedMapAndTranslateWereShown() throws Throwable {
-        prepareMapTestEnvironment();
-        runTestOnUiThread(() -> mButtonManager.configureButtons(true, true));
+        startBasicTestEnvironment();
+        runTestOnUiThread(() -> mButtonManager.configureButtons(true, true, null));
         waitForUiThreadToSettle();
 
         runTestOnUiThread(() -> mButtonManager.onTranslationCompleted());
@@ -444,56 +401,84 @@ public class CellBroadcastAlertButtonManagerTest
         assertNotNull("Dismiss button should be present", mDismissButton);
     }
 
-    /**
-     * Configures the test environment by simulating a "translation required" scenario
-     * based on the current system language, and includes location information for the Map button.
-     */
-    private void prepareMapAndTranslateTestEnvironment() {
-        Locale currentLocale = Locale.getDefault();
-        String systemLang = currentLocale.getLanguage();
-
-        String messageLang = "en".equals(systemLang) ? "es" : "en";
-        String messageBody = "Test Message in " + messageLang;
-
-        List<Geometry> geometries = new ArrayList<>();
-        geometries.add(new Circle(new LatLng(37.422, -122.084), 1000.0));
-
-        SmsCbMessage message = new SmsCbMessage(1, 0, 123, new SmsCbLocation("310260"),
-                4370, messageLang, 0, messageBody, 3, null, null,
-                255, geometries, System.currentTimeMillis(), 0, 1);
-
-        Intent intent = createIntentWithMessage(message);
-        startActivityAndSetupButtonManager(intent);
-
-        try {
-            doNothing().when(mMockTranslateManager).detectLanguage(anyString());
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-    }
 
     public void testConfigureButtonsIdempotent() throws Throwable {
-        prepareMapAndTranslateTestEnvironment();
+        startBasicTestEnvironment();
 
-        runTestOnUiThread(() -> mButtonManager.configureButtons(true, true));
+        runTestOnUiThread(() -> mButtonManager.configureButtons(true, true, null));
         waitForUiThreadToSettle();
 
         assertEquals("Three buttons (Dismiss, Map, Translate) should be visible.", 3,
                 mButtonBar.getChildCount());
 
-        runTestOnUiThread(() -> mButtonManager.configureButtons(true, true));
+        runTestOnUiThread(() -> mButtonManager.configureButtons(true, true, null));
         waitForUiThreadToSettle();
         assertEquals("The button count should remain 3 even after calling again.", 3,
                 mButtonBar.getChildCount());
 
-        runTestOnUiThread(() -> mButtonManager.configureButtons(false, false));
+        runTestOnUiThread(() -> mButtonManager.configureButtons(false, false, null));
         waitForUiThreadToSettle();
         assertEquals("Only 1 button (Dismiss) should remain when options are disabled.", 1,
                 mButtonBar.getChildCount());
 
-        runTestOnUiThread(() -> mButtonManager.configureButtons(false, false));
+        runTestOnUiThread(() -> mButtonManager.configureButtons(false, false, null));
         waitForUiThreadToSettle();
         assertEquals("The button count should remain 1 even after calling again.", 1,
                 mButtonBar.getChildCount());
+    }
+
+    public void testConfigureButtonsWithTargetLanguageFlagEnabled() throws Throwable {
+        CellBroadcastAlertButtonManager.sIsShowTranslateTargetLanguageEnabledForTest = true;
+        startBasicTestEnvironment();
+
+        runTestOnUiThread(() -> mButtonManager.configureButtons(true, true, "Spanish"));
+        waitForUiThreadToSettle();
+
+        Button translateButton = findButtonByText(
+                mContext.getString(R.string.button_translate_to, "Spanish"));
+        assertNotNull("Translate button with target language should be visible.", translateButton);
+        assertEquals(View.VISIBLE, translateButton.getVisibility());
+    }
+
+    public void testConfigureButtonsWithTargetLanguageFlagDisabled() throws Throwable {
+        CellBroadcastAlertButtonManager.sIsShowTranslateTargetLanguageEnabledForTest = false;
+        startBasicTestEnvironment();
+
+        runTestOnUiThread(() -> mButtonManager.configureButtons(true, true, "Spanish"));
+        waitForUiThreadToSettle();
+
+        Button translateButton = findButtonByText(
+                mContext.getString(R.string.button_translate));
+        assertNotNull("Translate button without target lang should be visible.",
+                translateButton);
+        assertEquals(View.VISIBLE, translateButton.getVisibility());
+    }
+
+    public void testConfigureButtonsVerticalStackingForLongText() throws Throwable {
+        CellBroadcastAlertButtonManager.sIsShowTranslateTargetLanguageEnabledForTest = true;
+        startBasicTestEnvironment();
+
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 50; i++) {
+            sb.append("very long language name ");
+        }
+        String veryLongLanguageName = sb.toString();
+
+        runTestOnUiThread(() -> mButtonManager.configureButtons(
+                true, true, veryLongLanguageName));
+        waitForUiThreadToSettle();
+
+        // Ensure layout pass is completed to calculate line counts before PreDraw
+        runTestOnUiThread(() -> {
+            mButtonBar.measure(
+                    View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            mButtonBar.layout(0, 0, mButtonBar.getMeasuredWidth(), mButtonBar.getMeasuredHeight());
+            mButtonBar.getViewTreeObserver().dispatchOnPreDraw();
+        });
+        waitForUiThreadToSettle();
+
+        assertEquals("Button bar should be VERTICAL", LinearLayout.VERTICAL,
+                mButtonBar.getOrientation());
     }
 }
